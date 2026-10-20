@@ -1,0 +1,9 @@
+# Raw migration inputs may contain customer data and must not be committed.
+*
+!.gitignore
+!setmore/
+!setmore/.gitkeep
+!setmore/README.md
+!reviews/
+!reviews/.gitkeep
+!reviews/README.md

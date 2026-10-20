@@ -7,8 +7,9 @@ import type {
   Review,
   Guest,
   AccountData,
+  ManageBookingSummary,
 } from "./types";
-import { mockServices, mockProducts, mockReviews, mockSlots, mockAccount } from "./mock";
+import { mockProducts } from "./mock";
 
 async function edgeFunction<T>(name: string, body?: unknown, opts?: { token?: string }): Promise<T> {
   if (!HAS_BACKEND || !SUPABASE_URL || !SUPABASE_ANON_KEY) {
@@ -45,8 +46,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function getServices(): Promise<Service[]> {
   if (!HAS_BACKEND) {
-    await sleep(150);
-    return mockServices;
+    throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
   if (!supabase) throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   const { data, error } = await supabase
@@ -62,15 +62,16 @@ export async function getSlots(args: {
   service_id: string;
   from: string;
   to: string;
+  exclude_booking_id?: string;
 }): Promise<string[]> {
   if (!HAS_BACKEND) {
-    await sleep(200);
-    return mockSlots(args.from, args.to);
+    throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
   const body = {
     service_id: args.service_id,
     from: args.from.slice(0, 10),
     to: args.to.slice(0, 10),
+    exclude_booking_id: args.exclude_booking_id,
   };
   const data = await edgeFunction<{ slots?: Array<string | { starts_at: string }> }>("get-slots", body);
   if (!data.slots) return [];
@@ -88,14 +89,8 @@ export async function createBookingHold(args: {
   guest: Guest;
   turnstile_token: string;
 }): Promise<{ booking_id: string; cancel_token: string; expires_at: string }> {
-  console.log("[booking-hold] received");
   if (!HAS_BACKEND) {
-    await sleep(400);
-    return {
-      booking_id: "mock-" + Math.random().toString(36).slice(2, 10),
-      cancel_token: "tok-" + Math.random().toString(36).slice(2, 10),
-      expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    };
+    throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
   return edgeFunction("create-booking-hold", {
     service_id: args.service_id,
@@ -115,10 +110,10 @@ export async function createBookingHold(args: {
 export async function createCheckout(args: {
   booking_id: string;
   service_id: string;
+  cancellation_token: string;
 }): Promise<{ checkout_url?: string; status?: string }> {
   if (!HAS_BACKEND) {
-    await sleep(400);
-    return { status: "confirmed" };
+    throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
   const data = await edgeFunction<{ checkout_url?: string; status?: string; confirmed?: boolean }>("create-mollie-checkout", args);
   return { checkout_url: data.checkout_url, status: data.status ?? (data.confirmed ? "confirmed" : undefined) };
@@ -176,8 +171,7 @@ export async function createOrderCheckout(args: {
 
 export async function getPublicReviews(): Promise<Review[]> {
   if (!HAS_BACKEND) {
-    await sleep(150);
-    return mockReviews;
+    throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
   const data = await edgeFunction<{ reviews: Review[] }>("get-public-reviews");
   return data.reviews;
@@ -185,13 +179,11 @@ export async function getPublicReviews(): Promise<Review[]> {
 
 export async function getBookingSummary(args: {
   booking_id: string;
-}): Promise<{ service_name: string; starts_at: string }> {
+  cancellation_token?: string;
+  review_token?: string;
+}): Promise<ManageBookingSummary> {
   if (!HAS_BACKEND) {
-    await sleep(100);
-    return {
-      service_name: "Classic Fade",
-      starts_at: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString(),
-    };
+    throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
   return edgeFunction("get-booking-summary", args);
 }
@@ -203,10 +195,14 @@ export async function submitReview(args: {
   body: string;
 }): Promise<void> {
   if (!HAS_BACKEND) {
-    await sleep(300);
-    return;
+    throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
-  await edgeFunction("submit-review", args);
+  await edgeFunction("submit-review", {
+    booking_id: args.booking_id,
+    review_token: args.token,
+    rating: args.rating,
+    body: args.body,
+  });
 }
 
 export async function unsubscribe(args: { token: string }): Promise<void> {
@@ -221,8 +217,7 @@ export async function unsubscribe(args: { token: string }): Promise<void> {
 
 export async function getAccountData(): Promise<AccountData> {
   if (!HAS_BACKEND) {
-    await sleep(200);
-    return mockAccount;
+    throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
   return edgeFunction("account-data");
 }
@@ -231,8 +226,15 @@ export async function cancelBooking(args: {
   booking_id: string;
   action: "credit" | "refund";
   cancellation_token?: string;
-}): Promise<{ result: string }> {
-  if (!HAS_BACKEND) return { result: args.action === "credit" ? "credited" : "refunded" };
+}): Promise<{
+  status: number;
+  credited?: boolean;
+  refunded?: boolean;
+  forfeited?: boolean;
+  already_cancelled?: boolean;
+  refund_status?: "not_required" | "refunded" | "manual_required";
+}> {
+  if (!HAS_BACKEND) throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   return edgeFunction("cancel-booking", args);
 }
 
@@ -240,8 +242,8 @@ export async function rescheduleBooking(args: {
   booking_id: string;
   new_starts_at: string;
   cancellation_token?: string;
-}): Promise<{ new_booking_id: string }> {
-  if (!HAS_BACKEND) return { new_booking_id: "reb-" + Math.random().toString(36).slice(2, 8) };
+}): Promise<{ new_booking_id: string; starts_at: string }> {
+  if (!HAS_BACKEND) throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   return edgeFunction("reschedule-booking", args);
 }
 

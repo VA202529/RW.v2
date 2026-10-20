@@ -33,6 +33,7 @@ Deno.serve(async (req) => {
   if (!userId) return noStoreJson({ code: "FORBIDDEN" }, 403, req);
 
   try {
+    const body = await req.json().catch(() => ({}));
     const now = new Date();
     const { start, end } = monthRange(now);
     const supabase = serviceClient();
@@ -59,6 +60,22 @@ Deno.serve(async (req) => {
     };
 
     const recipients = ["Chanoroch@outlook.com", "info@geheeldigitaal.nl"];
+    if (body?.preview === true) {
+      return noStoreJson({
+        status: 200,
+        can_send: recipients.length > 0,
+        recipients,
+        channel: "email",
+        period_label: monthLabel,
+        invoice: payload,
+        warnings: recipients.length ? [] : ["NO_RECIPIENTS"],
+        side_effects_on_preview: {
+          invoice_sent: false,
+          email_sent: false,
+          invoice_status_changed: false,
+        },
+      }, 200, req);
+    }
     const results = await Promise.all(recipients.map((to) => sendTransactionalEmail({
       template: "monthly_invoice",
       to,

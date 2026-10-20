@@ -23,3 +23,9 @@ export function requireInternal(req: Request) {
   const expected = Deno.env.get("INTERNAL_FUNCTION_SECRET");
   return Boolean(expected && req.headers.get("x-internal-secret") === expected);
 }
+
+export function requireServiceRole(req: Request) {
+  const expected = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  return Boolean(expected && token && token === expected);
+}

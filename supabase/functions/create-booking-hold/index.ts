@@ -1,6 +1,7 @@
 import { handleOptions, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { connectedAccount, stripeClient } from "../_shared/stripe.ts";
+import { encryptToken } from "../_shared/crypto.ts";
 
 async function verifyTurnstile(token: string | undefined, ip: string | null) {
   const secret = Deno.env.get("TURNSTILE_SECRET_KEY");
@@ -55,6 +56,24 @@ Deno.serve(async (req) => {
     if (!data) {
       console.error("RPC wp1_create_booking_hold returned empty data");
       return json({ code: "EMPTY_RPC_RESPONSE" }, 500, {}, req);
+    }
+
+    if (data.status === 201 && (!data.booking_id || typeof data.cancel_token !== "string")) {
+      console.error("Booking hold missing management token delivery data");
+      return json({ code: "SERVER_ERROR" }, 500, {}, req);
+    }
+
+    if (data.status === 201) {
+      const { error: deliveryError } = await supabase
+        .from("booking_management_token_delivery")
+        .upsert({
+          booking_id: data.booking_id,
+          encrypted_token: await encryptToken(data.cancel_token),
+        });
+      if (deliveryError) {
+        console.error("Booking management token delivery storage failed:", deliveryError.code);
+        return json({ code: "SERVER_ERROR" }, 500, {}, req);
+      }
     }
 
     const status = data.status ?? 200;

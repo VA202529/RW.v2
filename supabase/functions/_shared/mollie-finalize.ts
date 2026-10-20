@@ -1,5 +1,5 @@
 import { decryptToken, readMollieToken } from "./crypto.ts";
-import { sendAdminBookingNotificationOnce, sendTransactionalEmail } from "./email.ts";
+import { sendAdminBookingNotificationOnce, sendOwnerFailureAlertOnce, sendTransactionalEmail } from "./email.ts";
 import { mollieMode, mollieRequest, mollieValueToCents, type MolliePayment } from "./mollie.ts";
 import { serviceClient } from "./supabase.ts";
 import { bodyComponent, cents, dateParts, firstName, sendWhatsAppTemplate } from "./whatsapp.ts";
@@ -121,6 +121,12 @@ async function sendConfirmationIfNeeded(supabase: ReturnType<typeof serviceClien
     .maybeSingle();
   if (!delivery?.encrypted_token) {
     console.error("mollie-finalize missing management token delivery", { booking_id: bookingId });
+    await sendOwnerFailureAlertOnce({
+      key: `booking_confirmation_processing_failed:${bookingId}`,
+      title: "Booking confirmation processing failed",
+      severity: "P1",
+      details: { booking_id: bookingId, reason: "missing_management_token_delivery" },
+    });
     return;
   }
 
@@ -132,7 +138,24 @@ async function sendConfirmationIfNeeded(supabase: ReturnType<typeof serviceClien
     booking_id: bookingId,
     data: { ...details, cancel_token: cancellationToken },
   });
-  await sendAdminBookingNotificationOnce(details);
+  if (!emailResult.ok) {
+    await sendOwnerFailureAlertOnce({
+      key: `booking_confirmation_processing_failed:${bookingId}`,
+      title: "Booking confirmation processing failed",
+      severity: "P1",
+      details: { booking_id: bookingId, customer_id: details.customer_id, reason: "customer_email_failed" },
+    });
+  }
+
+  const adminEmailResult = await sendAdminBookingNotificationOnce(details);
+  if (!adminEmailResult.ok) {
+    await sendOwnerFailureAlertOnce({
+      key: `booking_confirmation_processing_failed:${bookingId}:admin`,
+      title: "Booking confirmation processing failed",
+      severity: "P1",
+      details: { booking_id: bookingId, customer_id: details.customer_id, reason: "admin_email_failed" },
+    });
+  }
 
   if (emailResult.ok) {
     await supabase.from("booking_management_token_delivery").delete().eq("booking_id", bookingId);

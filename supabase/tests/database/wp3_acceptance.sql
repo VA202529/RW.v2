@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(24);
 
 insert into auth.users
   (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -61,6 +61,28 @@ select is(
   )->'conflicts'),
   1,
   'blocked slot insert returns overlapping confirmed booking'
+);
+select is(
+  (public.wp3_admin_manage_availability(
+    '00000000-0000-0000-0000-00000000a301',
+    'create_rule',
+    jsonb_build_object('weekday', 2, 'opens_at', '13:00', 'closes_at', '18:00', 'is_active', true)
+  )->>'status')::int,
+  200,
+  'extra weekday work block can be created'
+);
+select is(
+  (public.wp3_admin_manage_availability(
+    '00000000-0000-0000-0000-00000000a301',
+    'set_weekday_active',
+    jsonb_build_object('weekday', 2, 'is_active', false)
+  )->>'status')::int,
+  200,
+  'weekday open/closed state can be toggled without deleting rules'
+);
+select ok(
+  (select count(*) from public.availability_rules where weekday = 2 and is_active = false) > 0,
+  'weekday close keeps inactive rule rows for reopening'
 );
 
 select is(

@@ -6,7 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test"
+    "test": "node --test",
+    "setmore:dry-run": "node scripts/setmore-import-dry-run.mjs",
+    "migration:snapshot": "node migration/scripts/snapshot.mjs",
+    "migration:dry-run": "node migration/scripts/dry-run.mjs",
+    "migration:import": "node migration/scripts/import.mjs",
+    "migration:verify": "node migration/scripts/verify.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.5.7",

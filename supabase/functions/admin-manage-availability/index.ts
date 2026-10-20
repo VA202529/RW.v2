@@ -6,10 +6,21 @@ Deno.serve(async (req) => {
   const options = handleOptions(req);
   if (options) return options;
   const userId = await requireAdmin(req);
-  if (!userId) return json({ code: "FORBIDDEN" }, 403);
+  if (!userId) return json({ code: "FORBIDDEN" }, 403, {}, req);
   const body = await req.json();
   const { action, ...rest } = body;
   const supabase = serviceClient();
+
+  if (action === "preview_range") {
+    const payload = body.payload ?? {};
+    const { data, error } = await supabase.rpc("rwcutzz_preview_availability_range", {
+      p_auth_user_id: userId,
+      p_from: payload.date_from ?? null,
+      p_to: payload.date_to ?? null,
+    });
+    if (error) return json({ code: "SERVER_ERROR" }, 500, {}, req);
+    return json(data, data.status ?? 200, {}, req);
+  }
 
   if (action === "add_block") {
     const { data, error } = await supabase.rpc("wp3_admin_add_time_block", {
@@ -19,8 +30,8 @@ Deno.serve(async (req) => {
       p_end_time: rest.end_time,
       p_note: typeof rest.note === "string" ? rest.note : null,
     });
-    if (error) return json({ code: "SERVER_ERROR" }, 500);
-    return json(data, data.status ?? 200);
+    if (error) return json({ code: "SERVER_ERROR" }, 500, {}, req);
+    return json(data, data.status ?? 200, {}, req);
   }
 
   const normalizedAction = action === "delete_block" ? "delete_blocked_slot" : action;
@@ -29,6 +40,6 @@ Deno.serve(async (req) => {
     p_action: normalizedAction,
     p_payload: body.payload ?? rest ?? {},
   });
-  if (error) return json({ code: "SERVER_ERROR" }, 500);
-  return json(data, data.status ?? 200);
+  if (error) return json({ code: "SERVER_ERROR" }, 500, {}, req);
+  return json(data, data.status ?? 200, {}, req);
 });

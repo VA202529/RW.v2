@@ -33,7 +33,7 @@ type ViewMode = "dag" | "week" | "maand" | "jaar";
 const DAYS = ["Ma", "Di", "Wo", "Do", "Vr", "Za", "Zo"];
 const MONTHS = ["Jan", "Feb", "Mrt", "Apr", "Mei", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"];
 const HOURS = Array.from({ length: 12 }, (_, i) => 8 + i);
-const TODAY = new Date("2026-07-21");
+const ADMIN_TIME_ZONE = "Europe/Amsterdam";
 
 const statusAccent: Record<Booking["status"], string> = {
   confirmed: "border-l-primary bg-primary/5",
@@ -58,13 +58,27 @@ function startOfMonth(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), 1);
 }
 function sameDay(a: Date, b: Date) {
-  return a.toDateString() === b.toDateString();
+  return amsterdamDateKey(a) === amsterdamDateKey(b);
+}
+function amsterdamDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ADMIN_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+function todayInAmsterdam() {
+  const [year, month, day] = amsterdamDateKey().split("-").map(Number);
+  return new Date(year, month - 1, day, 12);
 }
 function fmtDay(d: Date) {
-  return d.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
+  return d.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", timeZone: ADMIN_TIME_ZONE });
 }
 function fmtMonth(d: Date) {
-  return d.toLocaleDateString("nl-NL", { month: "long", year: "numeric" });
+  return d.toLocaleDateString("nl-NL", { month: "long", year: "numeric", timeZone: ADMIN_TIME_ZONE });
 }
 
 function AgendaPage() {
@@ -78,7 +92,7 @@ function AgendaPage() {
     }
   }, [isMobile]);
 
-  const [day, setDay] = useState<Date>(new Date(TODAY));
+  const [day, setDay] = useState<Date>(() => todayInAmsterdam());
   const [manualOpen, setManualOpen] = useState(false);
   const [items, setItems] = useState<Booking[]>(initialBookings);
   const [selected, setSelected] = useState<Booking | null>(null);
@@ -92,7 +106,7 @@ function AgendaPage() {
     setDay(d);
   };
 
-  const goToday = () => setDay(new Date(TODAY));
+  const goToday = () => setDay(todayInAmsterdam());
   const updateBooking = (b: Booking) =>
     setItems((prev) => prev.map((x) => (x.id === b.id ? b : x)));
 
@@ -350,7 +364,7 @@ function WeekView({
           {Array.from({ length: 7 }, (_, i) => {
             const d = new Date(startOfWeek(day));
             d.setDate(d.getDate() + i);
-            const today = sameDay(d, TODAY);
+            const today = sameDay(d, todayInAmsterdam());
             return (
               <div
                 key={i}
@@ -435,7 +449,7 @@ function MonthView({
   const countByDay = useMemo(() => {
     const m = new Map<string, number>();
     items.forEach((b) => {
-      const k = new Date(b.start).toDateString();
+      const k = amsterdamDateKey(new Date(b.start));
       m.set(k, (m.get(k) ?? 0) + 1);
     });
     return m;
@@ -457,8 +471,8 @@ function MonthView({
         <div className="grid grid-cols-7">
           {cells.map((d, i) => {
             const inMonth = d.getMonth() === day.getMonth();
-            const today = sameDay(d, TODAY);
-            const count = countByDay.get(d.toDateString()) ?? 0;
+            const today = sameDay(d, todayInAmsterdam());
+            const count = countByDay.get(amsterdamDateKey(d)) ?? 0;
             return (
               <button
                 key={i}
@@ -506,7 +520,7 @@ function YearView({
     const s = new Set<string>();
     items.forEach((b) => {
       const d = new Date(b.start);
-      if (d.getFullYear() === year) s.add(d.toDateString());
+      if (Number(amsterdamDateKey(d).slice(0, 4)) === year) s.add(amsterdamDateKey(d));
     });
     return s;
   }, [items, year]);
@@ -536,8 +550,8 @@ function YearView({
               ))}
               {cells.map((d, i) => {
                 const inMonth = d.getMonth() === m;
-                const has = daysWithBookings.has(d.toDateString());
-                const today = sameDay(d, TODAY);
+                const has = daysWithBookings.has(amsterdamDateKey(d));
+                const today = sameDay(d, todayInAmsterdam());
                 return (
                   <div
                     key={i}

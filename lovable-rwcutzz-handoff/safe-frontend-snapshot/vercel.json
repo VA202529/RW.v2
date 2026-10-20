@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/mollie/callback",
+      "destination": "https://fgpjnwcgjexxkzlasxqk.supabase.co/functions/v1/mollie-oauth-callback"
+    }
+  ]
+}

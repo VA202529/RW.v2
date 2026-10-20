@@ -43,7 +43,22 @@ export const Route = createFileRoute("/boekingen")({
   component: BoekingenPage,
 });
 
-const TODAY = new Date("2026-07-21");
+const ADMIN_TIME_ZONE = "Europe/Amsterdam";
+
+function amsterdamDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ADMIN_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+function todayInAmsterdam() {
+  return amsterdamDateKey();
+}
 
 function BoekingenPage() {
   const [search, setSearch] = useState("");
@@ -53,7 +68,7 @@ function BoekingenPage() {
   const filtered = useMemo(() => {
     return ALL.filter((b) => {
       const bd = new Date(b.start);
-      if (chip === "today" && bd.toDateString() !== TODAY.toDateString()) return false;
+      if (chip === "today" && amsterdamDateKey(bd) !== todayInAmsterdam()) return false;
       if (chip === "pending" && b.status !== "pending") return false;
       if (chip === "confirmed" && b.status !== "confirmed") return false;
       if (search && !b.customerName.toLowerCase().includes(search.toLowerCase())) return false;

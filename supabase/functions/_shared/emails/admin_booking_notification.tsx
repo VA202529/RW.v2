@@ -9,13 +9,14 @@ function durationMinutes(startsAt?: string, endsAt?: string) {
 
 function formatDate(value?: string) {
   if (!value) return null;
-  return new Intl.DateTimeFormat("nl-NL", {
+  const formatted = new Intl.DateTimeFormat("nl-NL", {
     timeZone: "Europe/Amsterdam",
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
   }).format(new Date(value));
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 function formatTime(value?: string) {
@@ -31,11 +32,11 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
   if (value === null || value === undefined || value === "") return null;
   return (
     <tr>
-      <td style={{ padding: "11px 0", borderBottom: "1px solid #FFFFFF" }}>
-        <p style={{ margin: "0 0 4px", fontSize: 12, lineHeight: "16px", color: "#6B7280", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0 }}>
+      <td style={{ padding: "13px 0", borderBottom: "1px solid #E5E7EB" }}>
+        <p style={{ margin: "0 0 4px", fontSize: 12, lineHeight: "16px", color: "#6B7280", fontWeight: 700 }}>
           {label}
         </p>
-        <p style={{ margin: 0, fontSize: 16, lineHeight: "22px", color: "#111827", fontWeight: 700 }}>
+        <p style={{ margin: 0, fontSize: 16, lineHeight: "23px", color: "#111827", fontWeight: 700 }}>
           {value}
         </p>
       </td>
@@ -56,47 +57,47 @@ export function admin_booking_notification(data: Record<string, any>): EmailRend
 
   const html = (
     <html lang="nl">
-      <body style={{ margin: 0, padding: 0, background: "#0B0C10", fontFamily: "Arial, Helvetica, sans-serif", color: "#111827" }}>
-        <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ background: "#0B0C10" }}>
+      <body style={{ margin: 0, padding: 0, background: "#FFFFFF", fontFamily: "Arial, Helvetica, sans-serif", color: "#111827" }}>
+        <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ background: "#FFFFFF" }}>
           <tbody>
             <tr>
-              <td align="center" style={{ padding: "24px 12px" }}>
-                <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ maxWidth: 560, width: "100%", background: "#FFFFFF", borderRadius: 14, overflow: "hidden" }}>
+              <td align="center" style={{ padding: "24px 14px" }}>
+                <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ maxWidth: 600, width: "100%", background: "#FFFFFF", border: "1px solid #E5E7EB", borderRadius: 14, overflow: "hidden" }}>
                   <tbody>
                     <tr>
-                      <td style={{ background: "#0B0C10", padding: "22px 22px 18px", borderBottom: "4px solid #3A41F6" }}>
-                        <p style={{ margin: 0, color: "#FFFFFF", fontSize: 24, lineHeight: "28px", fontWeight: 900, letterSpacing: 0 }}>
+                      <td align="center" style={{ background: "#FFFFFF", padding: "28px 22px 20px" }}>
+                        <p style={{ margin: 0, color: "#111827", fontSize: 24, lineHeight: "28px", fontWeight: 900, letterSpacing: 0 }}>
                           RW CUTZZ
                         </p>
-                        <table width="64" cellPadding="0" cellSpacing="0" role="presentation" style={{ marginTop: 12 }}>
+                        <table width="54" cellPadding="0" cellSpacing="0" role="presentation" style={{ marginTop: 12 }}>
                           <tbody>
                             <tr>
-                              <td style={{ height: 3, lineHeight: "3px", fontSize: 0, background: "#3A41F6" }}>&nbsp;</td>
+                              <td style={{ height: 2, lineHeight: "2px", fontSize: 0, background: "#3A41F6" }}>&nbsp;</td>
                             </tr>
                           </tbody>
                         </table>
-                        <p style={{ margin: "18px 0 0", color: "#FFFFFF", fontSize: 22, lineHeight: "28px", fontWeight: 900, textTransform: "uppercase", letterSpacing: 0 }}>
+                        <p style={{ margin: "24px 0 0", color: "#111827", fontSize: 28, lineHeight: "34px", fontWeight: 900 }}>
                           Nieuwe afspraak
                         </p>
-                        <p style={{ margin: "6px 0 0", color: "#9CA3AF", fontSize: 15, lineHeight: "22px" }}>
+                        <p style={{ margin: "8px 0 0", color: "#6B7280", fontSize: 15, lineHeight: "22px" }}>
                           Er is een nieuwe afspraak geboekt.
                         </p>
                       </td>
                     </tr>
                     <tr>
-                      <td style={{ padding: "22px" }}>
-                        <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ background: "#111827", border: "1px solid #1F2937", borderRadius: 12 }}>
+                      <td style={{ padding: "0 22px 24px" }}>
+                        <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ background: "#EEF2FF", border: "1px solid #E5E7EB", borderRadius: 12 }}>
                           <tbody>
                             <tr>
                               <td style={{ padding: "18px" }}>
-                                <p style={{ margin: "0 0 8px", color: "#3A41F6", fontSize: 12, lineHeight: "16px", fontWeight: 900, textTransform: "uppercase", letterSpacing: 0 }}>
+                                <p style={{ margin: "0 0 8px", color: "#6B7280", fontSize: 12, lineHeight: "16px", fontWeight: 700 }}>
                                   Datum & tijd
                                 </p>
-                                <p style={{ margin: 0, color: "#FFFFFF", fontSize: 22, lineHeight: "28px", fontWeight: 900 }}>
+                                <p style={{ margin: 0, color: "#111827", fontSize: 22, lineHeight: "28px", fontWeight: 800 }}>
                                   {date ?? "Datum onbekend"}
                                 </p>
                                 {time ? (
-                                  <p style={{ margin: "8px 0 0", color: "#FFFFFF", fontSize: 34, lineHeight: "40px", fontWeight: 900 }}>
+                                  <p style={{ margin: "8px 0 0", color: "#111827", fontSize: 38, lineHeight: "44px", fontWeight: 900 }}>
                                     {time}
                                   </p>
                                 ) : null}
@@ -105,51 +106,47 @@ export function admin_booking_notification(data: Record<string, any>): EmailRend
                           </tbody>
                         </table>
 
-                        <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ marginTop: 14, background: "#F4F6FB", borderRadius: 12 }}>
+                        <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ marginTop: 22 }}>
                           <tbody>
                             <tr>
-                              <td style={{ padding: "6px 18px 0" }}>
-                                <p style={{ margin: "12px 0 0", color: "#3A41F6", fontSize: 12, lineHeight: "16px", fontWeight: 900, textTransform: "uppercase", letterSpacing: 0 }}>
+                              <td style={{ padding: "0 0 2px" }}>
+                                <p style={{ margin: 0, color: "#111827", fontSize: 18, lineHeight: "24px", fontWeight: 900 }}>
                                   Afspraak details
                                 </p>
                               </td>
                             </tr>
-                            <tr>
-                              <td style={{ padding: "0 18px 8px" }}>
-                                <table width="100%" cellPadding="0" cellSpacing="0" role="presentation">
-                                  <tbody>
                             <DetailRow label="Klant" value={customerName} />
                             <DetailRow label="Dienst" value={data.service_name} />
                             <DetailRow label="Duur" value={duration} />
                             <DetailRow label="Prijs" value={money(priceCents)} />
                             <DetailRow
-                              label="Contact"
+                              label="Telefoon"
+                              value={phone ? <a href={`tel:${phone}`} style={{ color: "#3A41F6", textDecoration: "none" }}>{phone}</a> : null}
+                            />
+                            <DetailRow
+                              label="E-mail"
                               value={(
-                                <>
-                                  {phone ? <><a href={`tel:${phone}`} style={{ color: "#111827", textDecoration: "none" }}>{phone}</a><br /></> : null}
-                                  {email ? <a href={`mailto:${email}`} style={{ color: "#111827", textDecoration: "underline" }}>{email}</a> : null}
-                                </>
+                                email ? <a href={`mailto:${email}`} style={{ color: "#3A41F6", textDecoration: "underline" }}>{email}</a> : null
                               )}
                             />
-                            <DetailRow label="Locatie" value="Buikslotermeerplein 13, Amsterdam" />
-                                  </tbody>
-                                </table>
-                              </td>
-                            </tr>
+                            <DetailRow
+                              label="Locatie"
+                              value={<a href="https://www.google.com/maps/search/?api=1&query=Buikslotermeerplein%2013%2C%20Amsterdam" style={{ color: "#3A41F6", textDecoration: "underline" }}>Buikslotermeerplein 13, Amsterdam</a>}
+                            />
                           </tbody>
                         </table>
 
-                        <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ marginTop: 22, background: "#0B0C10", borderRadius: 12 }}>
+                        <table width="100%" cellPadding="0" cellSpacing="0" role="presentation" style={{ marginTop: 18 }}>
                           <tbody>
                             <tr>
-                              <td style={{ padding: "16px 18px" }}>
-                                <p style={{ margin: 0, color: "#FFFFFF", fontSize: 14, lineHeight: "20px", fontWeight: 800 }}>
+                              <td style={{ paddingTop: 18, borderTop: "1px solid #E5E7EB" }}>
+                                <p style={{ margin: 0, color: "#111827", fontSize: 14, lineHeight: "20px", fontWeight: 800 }}>
                                   RW CUTZZ
                                 </p>
-                                <p style={{ margin: "3px 0 0", color: "#9CA3AF", fontSize: 13, lineHeight: "19px" }}>
+                                <p style={{ margin: "3px 0 0", color: "#6B7280", fontSize: 13, lineHeight: "19px" }}>
                                   Buikslotermeerplein 13, Amsterdam
                                 </p>
-                                <p style={{ margin: "12px 0 0", color: "#9CA3AF", fontSize: 12, lineHeight: "18px" }}>
+                                <p style={{ margin: "14px 0 0", paddingTop: 14, borderTop: "1px solid #E5E7EB", color: "#6B7280", fontSize: 12, lineHeight: "18px" }}>
                                   Dit systeem is ontwikkeld door{" "}
                                   <a href="http://geheeldigitaal.nl/" style={{ color: "#3A41F6", textDecoration: "underline" }}>
                                     Geheel Digitaal
@@ -188,9 +185,10 @@ export function admin_booking_notification(data: Record<string, any>): EmailRend
       `Prijs: ${money(priceCents)}`,
       phone ? `Telefoon: ${phone}` : null,
       email ? `E-mail: ${email}` : null,
+      "Locatie: Buikslotermeerplein 13, Amsterdam",
       "",
-      "BarberFlow",
-      "Automatische boekingsmelding",
+      "RW CUTZZ",
+      "Buikslotermeerplein 13, Amsterdam",
       "Dit systeem is ontwikkeld door Geheel Digitaal: http://geheeldigitaal.nl/",
     ].filter((line) => line !== null).join("\n"),
   };

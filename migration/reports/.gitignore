@@ -1,0 +1,5 @@
+# Generated migration reports can include customer-derived metadata.
+*
+!.gitignore
+!.gitkeep
+!README.md

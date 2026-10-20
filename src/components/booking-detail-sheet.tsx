@@ -26,6 +26,54 @@ interface Props {
   onUpdate?: (b: Booking) => void;
 }
 
+const ADMIN_TIME_ZONE = "Europe/Amsterdam";
+
+function amsterdamDateParts(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ADMIN_TIME_ZONE,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(date);
+  return (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+}
+
+function amsterdamDateInputValue(date: Date) {
+  return `${amsterdamDateParts(date)("year")}-${amsterdamDateParts(date)("month")}-${amsterdamDateParts(date)("day")}`;
+}
+
+function amsterdamTimeInputValue(date: Date) {
+  return `${amsterdamDateParts(date)("hour")}:${amsterdamDateParts(date)("minute")}`;
+}
+
+function timeZoneOffsetMs(date: Date) {
+  const part = amsterdamDateParts(date);
+  const asUtc = Date.UTC(
+    Number(part("year")),
+    Number(part("month")) - 1,
+    Number(part("day")),
+    Number(part("hour")),
+    Number(part("minute")),
+    Number(part("second")),
+  );
+  return asUtc - date.getTime();
+}
+
+function amsterdamDateTimeToUtcIso(dateKey: string, time: string) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const utcGuess = new Date(Date.UTC(year, month - 1, day, hour, minute || 0));
+  const offset = timeZoneOffsetMs(utcGuess);
+  let utc = new Date(utcGuess.getTime() - offset);
+  const nextOffset = timeZoneOffsetMs(utc);
+  if (nextOffset !== offset) utc = new Date(utcGuess.getTime() - nextOffset);
+  return utc.toISOString();
+}
+
 export function BookingDetailSheet({ booking, onOpenChange, onUpdate }: Props) {
   const [notes, setNotes] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -37,8 +85,8 @@ export function BookingDetailSheet({ booking, onOpenChange, onUpdate }: Props) {
     if (booking) {
       setNotes("");
       const d = new Date(booking.start);
-      setNewDate(d.toISOString().slice(0, 10));
-      setNewTime(d.toTimeString().slice(0, 5));
+      setNewDate(amsterdamDateInputValue(d));
+      setNewTime(amsterdamTimeInputValue(d));
     }
   }, [booking]);
 
@@ -58,7 +106,7 @@ export function BookingDetailSheet({ booking, onOpenChange, onUpdate }: Props) {
     toast.success("Gemarkeerd als voltooid");
   };
   const doReschedule = () => {
-    const iso = new Date(`${newDate}T${newTime}:00`).toISOString();
+    const iso = amsterdamDateTimeToUtcIso(newDate, newTime);
     onUpdate?.({ ...booking, start: iso });
     setReschedule(false);
     onOpenChange(false);
@@ -95,12 +143,13 @@ export function BookingDetailSheet({ booking, onOpenChange, onUpdate }: Props) {
                   day: "numeric",
                   month: "long",
                   year: "numeric",
+                  timeZone: ADMIN_TIME_ZONE,
                 })}
               />
               <Row
                 icon={<Clock className="h-4 w-4" />}
                 label="Tijd"
-                value={`${start.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })} — ${end.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })} (${booking.durationMin} min)`}
+                value={`${start.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: ADMIN_TIME_ZONE })} — ${end.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: ADMIN_TIME_ZONE })} (${booking.durationMin} min)`}
               />
               <Row
                 icon={<Euro className="h-4 w-4" />}

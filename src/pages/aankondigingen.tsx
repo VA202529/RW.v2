@@ -28,6 +28,19 @@ export const Route = createFileRoute("/aankondigingen")({
   component: AankondigingenPage,
 });
 
+const ADMIN_TIME_ZONE = "Europe/Amsterdam";
+
+function todayInAmsterdam() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ADMIN_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
 function AankondigingenPage() {
   const [items, setItems] = useState<Announcement[]>(announcements);
   const [selected, setSelected] = useState<Announcement | null>(announcements[0] ?? null);
@@ -46,7 +59,7 @@ function AankondigingenPage() {
       id: `a${items.length + 1}`,
       title: draft.title || "Zonder titel",
       message: draft.message,
-      date: new Date().toISOString().slice(0, 10),
+      date: todayInAmsterdam(),
       status: "sent",
       channels: ch,
     };

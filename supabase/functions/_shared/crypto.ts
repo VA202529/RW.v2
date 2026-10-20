@@ -19,6 +19,11 @@ export async function decryptToken(ciphertext: string): Promise<string> {
   return new TextDecoder().decode(plaintext);
 }
 
+export async function readMollieToken(value: string): Promise<string> {
+  if (!isEncryptedToken(value)) return value;
+  return decryptToken(value);
+}
+
 async function encryptionKey() {
   const raw = Deno.env.get("MOLLIE_TOKEN_ENCRYPTION_KEY");
   if (!raw) throw new Error("Missing MOLLIE_TOKEN_ENCRYPTION_KEY");
@@ -52,4 +57,14 @@ function fromBase64(value: string) {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+function isEncryptedToken(value: string) {
+  const parts = value.split(":");
+  if (parts.length !== 2) return false;
+  try {
+    return fromBase64(parts[0]).byteLength === 12 && fromBase64(parts[1]).byteLength >= 16;
+  } catch {
+    return false;
+  }
 }

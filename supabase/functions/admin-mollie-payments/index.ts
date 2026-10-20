@@ -6,7 +6,7 @@ Deno.serve(async (req) => {
   const options = handleOptions(req);
   if (options) return options;
   const userId = await requireAdmin(req);
-  if (!userId) return noStoreJson({ code: "FORBIDDEN" }, 403);
+  if (!userId) return noStoreJson({ code: "FORBIDDEN" }, 403, req);
 
   try {
     const body = await req.json();
@@ -16,9 +16,9 @@ Deno.serve(async (req) => {
       p_to: body.date_to,
     });
     if (error) throw error;
-    return noStoreJson(data, data?.status ?? 200);
+    return noStoreJson(data, data?.status ?? 200, req);
   } catch (error) {
     console.error("admin-mollie-payments failed", error);
-    return noStoreJson({ code: "SERVER_ERROR" }, 500);
+    return noStoreJson({ code: "SERVER_ERROR" }, 500, req);
   }
 });

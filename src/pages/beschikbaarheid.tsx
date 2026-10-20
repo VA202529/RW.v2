@@ -78,6 +78,19 @@ const DAY_LABELS: Record<OpeningHour["day"], string> = {
   Zo: "Zondag",
 };
 
+const ADMIN_TIME_ZONE = "Europe/Amsterdam";
+
+function amsterdamDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ADMIN_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
 const BLOCKADE_TYPES: {
   value: NonNullable<Blockade["type"]>;
   label: string;
@@ -300,7 +313,7 @@ function BeschikbaarheidPage() {
                 const Icon = meta.icon;
                 const start = new Date(b.start);
                 const end = new Date(b.end);
-                const sameDay = start.toDateString() === end.toDateString();
+                const sameDay = amsterdamDateKey(start) === amsterdamDateKey(end);
                 return (
                   <div
                     key={b.id}
@@ -556,7 +569,7 @@ function OverrideSheet({
       ? value
       : {
           id: `do${Date.now()}`,
-          date: new Date().toISOString().slice(0, 10),
+          date: amsterdamDateKey(),
           closed: false,
           opensAt: "10:00",
           closesAt: "16:00",

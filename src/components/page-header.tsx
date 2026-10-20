@@ -18,7 +18,7 @@ export function PageHeader({
           <p className="text-xs text-muted-foreground truncate">{description}</p>
         )}
       </div>
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         {actions}
       </div>
     </header>

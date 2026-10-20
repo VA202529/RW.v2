@@ -6,7 +6,7 @@ Deno.serve(async (req) => {
   const options = handleOptions(req);
   if (options) return options;
   const userId = await requireAdmin(req);
-  if (!userId) return json({ code: "FORBIDDEN" }, 403);
+  if (!userId) return json({ code: "FORBIDDEN" }, 403, {}, req);
   try {
     const body = await req.json();
     const { data, error } = await serviceClient().rpc("wp5_admin_manage_reviews", {
@@ -15,9 +15,9 @@ Deno.serve(async (req) => {
       p_payload: body.payload ?? {},
     });
     if (error) throw error;
-    return json(data, data.status ?? 200);
+    return json(data, data.status ?? 200, {}, req);
   } catch (error) {
     console.error(error);
-    return json({ code: "SERVER_ERROR" }, 500);
+    return json({ code: "SERVER_ERROR" }, 500, {}, req);
   }
 });

@@ -4,12 +4,26 @@ import { createClient, type User } from "@supabase/supabase-js";
 import {
   BarChart3,
   CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Clock,
+  Download,
+  FileText,
+  ImageIcon,
   Inbox,
   Loader2,
   LockKeyhole,
+  Mail,
+  Megaphone,
+  Package,
+  Pencil,
+  Phone,
+  Plus,
   RefreshCw,
   Scissors,
+  Search,
   ShoppingBag,
   Star,
   Users,
@@ -24,6 +38,7 @@ import { PageHeader } from "./components/page-header";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { StatusBadge } from "./components/status-badge";
+import { askRwFlowAi, type AiGatewayResponse } from "./lib/ai/client";
 import "./styles.css";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL ?? "";
@@ -74,6 +89,11 @@ type AdminBooking = {
   service_id: string;
   service_name: string;
   price_cents: number;
+  has_paid_payment?: boolean;
+  payment_count?: number;
+  booking_data_classification?: "REAL_PRESERVE" | "TEST_LEGACY" | "UNCERTAIN_PRESERVE" | string;
+  booking_visibility_bucket?: "setmore_import" | "manual" | "real_paid_online" | "legacy_test" | "uncertain_preserve" | string;
+  booking_visibility_reason?: string;
 };
 
 type CacheEntry<T> = {
@@ -90,15 +110,151 @@ type InvoiceSummary = {
   totalInclVatCents: number;
 };
 
+type MollieAdminPayment = {
+  id: string;
+  booking_id: string;
+  mollie_payment_id: string | null;
+  payment_mode: "test" | "live" | string | null;
+  status: string;
+  provider_status: string | null;
+  amount_cents: number;
+  platform_fee_cents: number;
+  paid_at: string | null;
+  created_at: string;
+  customer_name: string | null;
+  customer_email: string | null;
+  service_name: string | null;
+};
+
+type PlatformInvoice = {
+  id: string;
+  period_start: string;
+  period_end: string;
+  payment_mode: "test" | "live" | string;
+  total_fee_cents: number;
+  total_deposits_ex_vat: number;
+  platform_fee_ex_vat: number;
+  vat_amount: number;
+  total_inc_vat: number;
+  status: string;
+  created_at: string;
+  stripe_invoice_id?: string | null;
+  invoice_number?: string | null;
+  pdf_url?: string | null;
+};
+
 const sectionCache = new Map<string, CacheEntry<unknown>>();
 const eur = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+const ADMIN_TIME_ZONE = "Europe/Amsterdam";
 
 function cents(value: number) {
   return eur.format(value / 100);
 }
 
 function isoDate(date = new Date()) {
+  return amsterdamDateKey(date);
+}
+
+function amsterdamDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ADMIN_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+function dateKeyToUtcNoon(dateKey: string) {
+  return new Date(`${dateKey}T12:00:00.000Z`);
+}
+
+function addDaysToDateKey(dateKey: string, days: number) {
+  const date = dateKeyToUtcNoon(dateKey);
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+}
+
+function addMonthsToDateKey(dateKey: string, months: number) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1 + months, Math.min(day, 28), 12));
+  return date.toISOString().slice(0, 10);
+}
+
+function addYearsToDateKey(dateKey: string, years: number) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return `${year + years}-${String(month).padStart(2, "0")}-${String(Math.min(day, 28)).padStart(2, "0")}`;
+}
+
+function startOfAmsterdamWeekKey(dateKey: string) {
+  const date = dateKeyToUtcNoon(dateKey);
+  const mondayOffset = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - mondayOffset);
+  return date.toISOString().slice(0, 10);
+}
+
+function startOfAmsterdamMonthKey(dateKey: string) {
+  return `${dateKey.slice(0, 7)}-01`;
+}
+
+function amsterdamDateTimeToUtcIso(dateKey: string, time = "00:00") {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const utcGuess = new Date(Date.UTC(year, month - 1, day, hour, minute || 0));
+  const offset = timeZoneOffsetMs(utcGuess);
+  let utc = new Date(utcGuess.getTime() - offset);
+  const nextOffset = timeZoneOffsetMs(utc);
+  if (nextOffset !== offset) utc = new Date(utcGuess.getTime() - nextOffset);
+  return utc.toISOString();
+}
+
+function timeZoneOffsetMs(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: ADMIN_TIME_ZONE,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(date);
+  const value = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(value("year"), value("month") - 1, value("day"), value("hour"), value("minute"), value("second"));
+  return asUtc - date.getTime();
+}
+
+function formatDateKey(dateKey: string, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat("nl-NL", { ...options, timeZone: "UTC" }).format(dateKeyToUtcNoon(dateKey));
+}
+
+function amsterdamMonthRangeKeys(date = new Date()) {
+  const key = amsterdamDateKey(date);
+  const start = startOfAmsterdamMonthKey(key);
+  return { start, end: addMonthsToDateKey(start, 1) };
+}
+
+const AGENDA_DAYS = ["Ma", "Di", "Wo", "Do", "Vr", "Za", "Zo"];
+const AGENDA_MONTHS = ["Jan", "Feb", "Mrt", "Apr", "Mei", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"];
+const AGENDA_HOURS = Array.from({ length: 12 }, (_, index) => 8 + index);
+const AGENDA_HOUR_PX = 64;
+type AgendaView = "day" | "week" | "month" | "year";
+
+function startOfWeek(date: Date) {
+  return dateKeyToUtcNoon(startOfAmsterdamWeekKey(amsterdamDateKey(date)));
+}
+
+function startOfMonth(date: Date) {
+  return dateKeyToUtcNoon(startOfAmsterdamMonthKey(amsterdamDateKey(date)));
+}
+
+function sameDay(first: Date, second: Date) {
+  return amsterdamDateKey(first) === amsterdamDateKey(second);
+}
+
+function sameMonth(first: Date, second: Date) {
+  return amsterdamDateKey(first).slice(0, 7) === amsterdamDateKey(second).slice(0, 7);
 }
 
 function normalizePath(pathname: string) {
@@ -125,10 +281,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 function monthRange(date = new Date()) {
-  return {
-    start: new Date(date.getFullYear(), date.getMonth(), 1),
-    end: new Date(date.getFullYear(), date.getMonth() + 1, 1),
-  };
+  return amsterdamMonthRangeKeys(date);
 }
 
 function buildInvoiceSummary(payments: Array<{ status: string; amount_cents?: number; platform_fee_cents?: number }>, date = new Date()): InvoiceSummary {
@@ -332,13 +485,14 @@ function AdminPage({ path, navigate }: { path: string; navigate: (nextPath: stri
 
   return (
     <AdminFrame path={path} onNavigate={navigate} onLogout={logout}>
-      {(section === "agenda" || section === "boekingen") && <AdminAgenda />}
+      {(section === "agenda" || section === "boekingen") && <AdminAgenda mode={section === "boekingen" ? "bookings" : "agenda"} />}
       {section === "beschikbaarheid" && <AdminAvailability />}
       {section === "diensten" && <AdminServices />}
       {section === "klanten" && <AdminClients />}
       {section === "aankondigingen" && <AdminAnnouncements />}
       {section === "reviews" && <AdminReviews />}
       {section === "statistieken" && <AdminStats />}
+      {section === "facturen" && <AdminInvoices />}
       {section === "webshop" && <AdminWebshop />}
     </AdminFrame>
   );
@@ -356,13 +510,13 @@ function AuthShell({
   loading?: boolean;
 }) {
   return (
-    <main className="h-[100dvh] overflow-hidden bg-background text-foreground grid place-items-center p-4">
-      <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl">
-        <div className="h-12 w-12 rounded-xl bg-primary/15 text-primary grid place-items-center mb-4">
+    <main className="h-[100dvh] overflow-hidden bg-background text-foreground grid place-items-center p-4 adminAuthShell">
+      <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-2xl adminAuthCard">
+        <div className="mx-auto h-14 w-14 rounded-2xl bg-primary/15 text-primary grid place-items-center mb-4">
           {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <LockKeyhole className="h-5 w-5" />}
         </div>
-        <h1 className="text-2xl font-black tracking-tight">{title}</h1>
-        <p className="text-sm text-muted-foreground mt-2">{subtitle}</p>
+        <h1 className="text-2xl font-black tracking-tight text-center">{title}</h1>
+        <p className="text-sm text-muted-foreground mt-2 text-center">{subtitle}</p>
         {children}
       </section>
     </main>
@@ -394,7 +548,7 @@ function AdminLogin({
     <AuthShell title="BarberFlow Admin" subtitle="Log in met e-mailadres en wachtwoord.">
       {error ? <div className="notice dangerNotice mt-5">{error}</div> : null}
       {message ? <div className="notice successNotice mt-5">{message}</div> : null}
-      <div className="grid gap-3 mt-5">
+      <div className="grid gap-3 mt-5 adminAuthForm">
         <Input value={email} onChange={(event) => onEmailChange(event.target.value)} type="email" placeholder="owner@rwcutzz.nl" />
         <Input value={password} onChange={(event) => onPasswordChange(event.target.value)} type="password" placeholder="Wachtwoord" />
         <Button disabled={!email || !password || loading} onClick={onSubmit}>
@@ -433,7 +587,7 @@ function ResetPasswordScreen({
     <AuthShell title="Nieuw wachtwoord" subtitle="Stel direct een nieuw admin-wachtwoord in.">
       {error ? <div className="notice dangerNotice mt-5">{error}</div> : null}
       {message ? <div className="notice successNotice mt-5">{message}</div> : null}
-      <div className="grid gap-3 mt-5">
+      <div className="grid gap-3 mt-5 adminAuthForm">
         <Input value={password} onChange={(event) => onPasswordChange(event.target.value)} type="password" placeholder="Nieuw wachtwoord" />
         <Input value={confirmPassword} onChange={(event) => onConfirmPasswordChange(event.target.value)} type="password" placeholder="Herhaal wachtwoord" />
         <Button disabled={!password || !confirmPassword || loading} onClick={onSubmit}>
@@ -458,6 +612,7 @@ function AdminFrame({
   onLogout: () => void;
   children: React.ReactNode;
 }) {
+  const [aiOpen, setAiOpen] = React.useState(false);
   return (
     <div className="h-[100dvh] overflow-hidden bg-background text-foreground flex">
       <FullSidebar path={path} onNavigate={onNavigate} onLogout={onLogout} />
@@ -468,7 +623,99 @@ function AdminFrame({
           <div className="min-h-full animate-page-in">{children}</div>
         </div>
       </main>
+      <button type="button" className="rwAiLauncher" onClick={() => setAiOpen(true)}>
+        Vraag RWFlow
+      </button>
+      {aiOpen && <RwFlowAiPanel path={path} onClose={() => setAiOpen(false)} />}
       <BottomTabBar path={path} onNavigate={onNavigate} />
+    </div>
+  );
+}
+
+function RwFlowAiPanel({ path, onClose }: { path: string; onClose: () => void }) {
+  const [conversationId, setConversationId] = React.useState<string | undefined>();
+  const [input, setInput] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+  const [messages, setMessages] = React.useState<Array<{ role: "user" | "assistant"; text: string; tool?: string }>>([
+    { role: "assistant", text: "Waarmee kan ik je helpen in RWFlow?" },
+  ]);
+
+  const quickQuestions = [
+    "Wie komt vandaag?",
+    "Wat is mijn volgende afspraak?",
+    "Welke diensten bied ik aan?",
+    "Wanneer ben ik vandaag open?",
+  ];
+
+  async function ask(message: string) {
+    const trimmed = message.trim();
+    if (!trimmed || loading) return;
+    setInput("");
+    setMessages((current) => [...current, { role: "user", text: trimmed }]);
+    setLoading(true);
+    try {
+      const result: AiGatewayResponse = await askRwFlowAi(supabase, {
+        message: trimmed,
+        conversation_id: conversationId,
+        page_context: { route: path },
+      });
+      if (result.conversation_id) setConversationId(result.conversation_id);
+      setMessages((current) => [
+        ...current,
+        { role: "assistant", text: result.answer ?? "Ik kreeg geen antwoord terug van RWFlow AI.", tool: result.tool },
+      ]);
+    } catch (error) {
+      const text = error instanceof Error && error.message === "AI_PROVIDER_NOT_CONFIGURED"
+        ? "De AI-provider is nog niet geconfigureerd, maar de gateway is bereikbaar."
+        : `RWFlow AI kan nu geen antwoord ophalen.${error instanceof Error ? ` (${error.message})` : ""}`;
+      setMessages((current) => [...current, { role: "assistant", text }]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="rwAiOverlay" role="dialog" aria-modal="true" aria-label="Vraag RWFlow">
+      <section className="rwAiPanel">
+        <header className="rwAiHeader">
+          <div>
+            <h2>Vraag RWFlow</h2>
+            <p>Alleen read-only adminvragen in deze fase.</p>
+          </div>
+          <button type="button" className="secondary" onClick={onClose}>Sluiten</button>
+        </header>
+        <div className="rwAiQuick">
+          {quickQuestions.map((question) => (
+            <button key={question} type="button" className="secondary" onClick={() => void ask(question)} disabled={loading}>
+              {question}
+            </button>
+          ))}
+        </div>
+        <div className="rwAiMessages">
+          {messages.map((message, index) => (
+            <div key={`${message.role}-${index}`} className={`rwAiMessage ${message.role}`}>
+              <p>{message.text}</p>
+              {message.tool && <small>Tool: {message.tool}</small>}
+            </div>
+          ))}
+          {loading && <div className="rwAiMessage assistant"><p>RWFlow zoekt dit op...</p></div>}
+        </div>
+        <form
+          className="rwAiForm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void ask(input);
+          }}
+        >
+          <input
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="Vraag iets over RWFlow..."
+            disabled={loading}
+          />
+          <button type="submit" className="primary" disabled={!input.trim() || loading}>Vraag</button>
+        </form>
+      </section>
     </div>
   );
 }
@@ -498,18 +745,21 @@ function PagePanel({
   title,
   subtitle,
   actions,
+  mobileActionBar = false,
   children,
 }: {
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  mobileActionBar?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <>
-      <AppHeader title={title} large subtitle={subtitle} action={actions} />
+      <AppHeader title={title} large subtitle={subtitle} action={mobileActionBar ? undefined : actions} />
       <PageHeader title={title} description={subtitle} actions={actions} />
-      <div className="p-4 lg:p-8 space-y-4">{children}</div>
+      {mobileActionBar && actions && <div className="mobilePanelActions">{actions}</div>}
+      <div className="adminPanelContent p-4 lg:p-8 space-y-4">{children}</div>
     </>
   );
 }
@@ -538,10 +788,38 @@ function RefreshButton({ loading, onClick }: { loading?: boolean; onClick: () =>
   );
 }
 
-function AdminAgenda() {
-  const [view, setView] = React.useState<"day" | "week">("day");
+function MobileSelectFilter({
+  label,
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  label: string;
+  value: string;
+  options: Array<{ value: string; label: string; count?: number }>;
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  return (
+    <label className={`mobileSelectFilter ${className ?? ""}`.trim()}>
+      <span>{label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map((option) => (
+          <option value={option.value} key={option.value}>
+            {option.label}{option.count !== undefined ? ` (${option.count})` : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function AdminAgenda({ mode = "agenda" }: { mode?: "agenda" | "bookings" }) {
+  const [view, setView] = React.useState<AgendaView>("day");
   const [date, setDate] = React.useState(isoDate());
-  const cacheKey = `agenda:${view}:${date}`;
+  const fetchView = mode === "bookings" ? "year" : view;
+  const cacheKey = `agenda:${mode}:${fetchView}:${date}`;
   const cached = readCache<{ bookings: AdminBooking[]; blocked_slots: any[]; services: Service[] }>(cacheKey);
   const [data, setData] = React.useState<{ bookings: AdminBooking[]; blocked_slots: any[]; services: Service[] }>(
     () => cached?.data ?? { bookings: [], blocked_slots: [], services: [] },
@@ -551,6 +829,45 @@ function AdminAgenda() {
   const [message, setMessage] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [lastLoadedAt, setLastLoadedAt] = React.useState(cached?.fetchedAt ?? 0);
+  const [bookingSearch, setBookingSearch] = React.useState("");
+  const [bookingStatus, setBookingStatus] = React.useState("all");
+  const [bookingScope, setBookingScope] = React.useState("operational");
+  const [bookingDateFilter, setBookingDateFilter] = React.useState("");
+  const [showLegacyOnAgenda, setShowLegacyOnAgenda] = React.useState(false);
+  const viewOptions = [
+    { value: "day", label: "Dag" },
+    { value: "week", label: "Week" },
+    { value: "month", label: "Maand" },
+    { value: "year", label: "Jaar" },
+  ];
+  const statusOptions = [
+    { value: "all", label: "Alle statussen" },
+    { value: "pending_payment", label: "In afwachting" },
+    { value: "confirmed", label: "Bevestigd" },
+    { value: "completed", label: "Voltooid" },
+    { value: "cancelled", label: "Geannuleerd" },
+    { value: "no_show", label: "No-show" },
+    { value: "superseded", label: "Vervangen" },
+  ];
+  const scopeOptions = [
+    { value: "operational", label: "Operationeel", count: data.bookings.filter(isOperationalBooking).length },
+    { value: "setmore", label: "Setmore", count: data.bookings.filter((booking) => booking.source === "setmore_import").length },
+    { value: "online", label: "Online/preserve", count: data.bookings.filter((booking) => booking.source === "online" && isOperationalBooking(booking)).length },
+    { value: "uncertain", label: "Te controleren", count: data.bookings.filter((booking) => booking.booking_visibility_bucket === "uncertain_preserve").length },
+    { value: "legacy", label: "Legacy/test", count: data.bookings.filter((booking) => booking.booking_visibility_bucket === "legacy_test").length },
+    { value: "all", label: "Alles", count: data.bookings.length },
+  ];
+  const selectedDate = dateKeyToUtcNoon(date);
+  const rangeLabel = getAgendaRangeLabel(selectedDate, view);
+  const agendaBookings = showLegacyOnAgenda ? data.bookings : data.bookings.filter(isOperationalBooking);
+  const visibleBookings = data.bookings.filter((booking) => {
+    const haystack = `${booking.customer_name ?? ""} ${booking.customer_email ?? ""} ${booking.service_name ?? ""}`.toLowerCase();
+    if (bookingSearch && !haystack.includes(bookingSearch.trim().toLowerCase())) return false;
+    if (bookingStatus !== "all" && booking.status !== bookingStatus) return false;
+    if (!matchesBookingScope(booking, bookingScope)) return false;
+    if (bookingDateFilter && amsterdamDateKey(new Date(booking.starts_at)) !== bookingDateFilter) return false;
+    return true;
+  });
 
   React.useEffect(() => {
     const entry = readCache<typeof data>(cacheKey);
@@ -566,11 +883,9 @@ function AdminAgenda() {
     if (!force && isCacheFresh(entry)) return;
     setLoading(true);
     try {
-      const from = new Date(`${date}T00:00:00`).toISOString();
-      const toDate = new Date(`${date}T00:00:00`);
-      toDate.setDate(toDate.getDate() + (view === "week" ? 7 : 1));
+      const range = getAgendaFetchRange(date, fetchView);
       const { data: payload } = await supabase.functions.invoke("admin-dashboard-data", {
-        body: { from, to: toDate.toISOString() },
+        body: { from: range.from, to: range.to },
       });
       if (payload?.status === 200) {
         const nextData = {
@@ -596,66 +911,130 @@ function AdminAgenda() {
     await load(true);
   }
 
+  if (mode === "bookings") {
+    return (
+      <PagePanel
+        title="Boekingen"
+        subtitle={`${visibleBookings.length} boekingen zichtbaar · ${data.bookings.length} productieboekingen in ${selectedDate.getUTCFullYear()}${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short", timeZone: ADMIN_TIME_ZONE }).format(lastLoadedAt)}` : ""}.`}
+        mobileActionBar
+        actions={
+          <>
+            <div className="relative bookingSearchControl">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input className="pl-10" placeholder="Zoek klant of dienst" value={bookingSearch} onChange={(event) => setBookingSearch(event.target.value)} />
+            </div>
+            <MobileSelectFilter label="Scope" value={bookingScope} options={scopeOptions} onChange={setBookingScope} className="mobileOnlyControl" />
+            <FilterChips chips={scopeOptions} value={bookingScope} onChange={setBookingScope} className="adminChips desktopActionOnly" />
+            <MobileSelectFilter label="Status" value={bookingStatus} options={statusOptions} onChange={setBookingStatus} className="mobileOnlyControl" />
+            <FilterChips chips={statusOptions} value={bookingStatus} onChange={setBookingStatus} className="adminChips desktopActionOnly" />
+            <input
+              className="dateActionControl"
+              type="date"
+              value={bookingDateFilter}
+              onChange={(event) => setBookingDateFilter(event.target.value)}
+              aria-label="Boekingen filteren op datum"
+            />
+            <button
+              type="button"
+              className={bookingDateFilter === isoDate() ? "primary" : "secondary"}
+              onClick={() => setBookingDateFilter((value) => (value === isoDate() ? "" : isoDate()))}
+            >
+              Vandaag
+            </button>
+            {bookingDateFilter && (
+              <button type="button" className="secondary" onClick={() => setBookingDateFilter("")}>
+                Alle datums
+              </button>
+            )}
+            <RefreshButton loading={loading} onClick={() => void load(true)} />
+          </>
+        }
+      >
+        {message && <div className="notice">{message}</div>}
+        <div className="bookingCardsGrid">
+          {visibleBookings.length === 0 ? <EmptyPanel>Geen boekingen gevonden.</EmptyPanel> : visibleBookings.map((booking) => (
+            <BookingCard key={booking.id} booking={booking} onSelect={setDetail} />
+          ))}
+        </div>
+        {detail && <BookingDetailModal detail={detail} onClose={() => setDetail(null)} onUpdateStatus={updateStatus} />}
+      </PagePanel>
+    );
+  }
+
   return (
     <PagePanel
       title="Agenda"
-      subtitle={`Dag- en weekplanning met live boekingen en blokkades${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`}
+      subtitle={`${rangeLabel} · ${agendaBookings.length} operationele items${showLegacyOnAgenda ? " incl. legacy/test" : ""}${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short", timeZone: ADMIN_TIME_ZONE }).format(lastLoadedAt)}` : ""}.`}
+      mobileActionBar
       actions={
         <>
-          <FilterChips
-            chips={[
-              { value: "day", label: "Dag" },
-              { value: "week", label: "Week" },
-            ]}
+          <MobileSelectFilter
+            label="Weergave"
             value={view}
-            onChange={(next) => setView(next as "day" | "week")}
-            className="adminChips"
+            options={viewOptions}
+            onChange={(next) => setView(next as AgendaView)}
+            className="mobileOnlyControl"
           />
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <FilterChips
+            chips={viewOptions}
+            value={view}
+            onChange={(next) => setView(next as AgendaView)}
+            className="adminChips desktopActionOnly"
+          />
+          <input className="dateActionControl" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <button className="secondary" onClick={() => setDate(isoDate())}>Vandaag</button>
+          <button className={showLegacyOnAgenda ? "primary" : "secondary"} onClick={() => setShowLegacyOnAgenda((value) => !value)}>
+            Legacy/test
+          </button>
+          <div className="flex items-center gap-1 dateStepper">
+            <button className="secondary iconButton" aria-label="Vorige periode" onClick={() => setDate(shiftAgendaDate(date, view, -1))}><ChevronLeft className="h-4 w-4" /></button>
+            <button className="secondary iconButton" aria-label="Volgende periode" onClick={() => setDate(shiftAgendaDate(date, view, 1))}><ChevronRight className="h-4 w-4" /></button>
+          </div>
           <RefreshButton loading={loading} onClick={() => void load(true)} />
-          <button className="primary" onClick={() => setManual(true)}>Handmatige boeking</button>
+          <button className="primary agendaPrimaryAction" onClick={() => setManual(true)}><Plus className="h-4 w-4" /> Handmatige boeking</button>
         </>
       }
     >
       {message && <div className="notice">{message}</div>}
-      <div className="calendarList">
-        {data.blocked_slots.map((blocked) => (
-          <div className="blockedBar" key={blocked.id}>
-            {formatLocal(blocked.starts_at)} - blokkade: {blocked.reason}
-          </div>
-        ))}
-        {data.bookings.length === 0 && data.blocked_slots.length === 0 ? <EmptyPanel>Geen boekingen of blokkades in deze periode.</EmptyPanel> : null}
-        {data.bookings.map((booking) => {
-          const name = booking.customer_name || booking.customer_email;
-          return (
-            <button className="bookingBlock lovableBookingCard lovableBookingRow" key={booking.id} onClick={() => setDetail(booking)}>
-              <AvatarInitials name={name} />
-              <span className="bookingCopy">
-                <strong>{name}</strong>
-                <small>{booking.service_name} - {formatLocal(booking.starts_at)}</small>
-              </span>
-              <StatusBadge status={booking.status} />
-            </button>
-          );
-        })}
-      </div>
-
-      {detail && (
-        <div className="modal">
-          <div className="modalPanel">
-            <h2>{detail.customer_name || detail.customer_email}</h2>
-            <p>{detail.service_name} - {formatLocal(detail.starts_at)}</p>
-            <p>Aanbetaling betaald: {cents(detail.deposit_cents)} - Restbedrag: {cents(Math.max(detail.price_cents - detail.deposit_cents, 0))}</p>
-            <StatusBadge status={detail.status} />
-            <div className="actions">
-              <button className="primary" onClick={() => void updateStatus(detail, "completed")}>Afgerond</button>
-              <button className="secondary" onClick={() => void updateStatus(detail, "no_show")}>No-show</button>
-              <button className="danger" onClick={() => void updateStatus(detail, "cancelled", detail.source === "manual" ? "none" : "credit")}>Annuleren</button>
-              <button className="secondary" onClick={() => setDetail(null)}>Sluiten</button>
+      {view === "week" ? (
+        <AgendaWeekCanvas bookings={agendaBookings} blockedSlots={data.blocked_slots} date={selectedDate} onSelect={setDetail} />
+      ) : view === "month" ? (
+        <AgendaMonthGrid
+          bookings={agendaBookings}
+          blockedSlots={data.blocked_slots}
+          date={selectedDate}
+          onPickDay={(nextDate) => {
+            setDate(isoDate(nextDate));
+            setView("day");
+          }}
+        />
+      ) : view === "year" ? (
+        <AgendaYearGrid
+          bookings={agendaBookings}
+          blockedSlots={data.blocked_slots}
+          date={selectedDate}
+          onPickMonth={(nextDate) => {
+            setDate(isoDate(nextDate));
+            setView("month");
+          }}
+        />
+      ) : (
+        <div className="calendarList bookingCardsGrid">
+          {data.blocked_slots.map((blocked) => (
+            <div className="blockedBar" key={blocked.id}>
+              {formatLocal(blocked.starts_at)} - blokkade: {blocked.reason}
             </div>
-          </div>
+          ))}
+          {agendaBookings.length === 0 && data.blocked_slots.length === 0 ? <EmptyPanel>Geen boekingen of blokkades in deze periode.</EmptyPanel> : null}
+          {agendaBookings.map((booking) => <BookingCard key={booking.id} booking={booking} onSelect={setDetail} />)}
         </div>
       )}
+
+      <button className="primary agendaQuickBookingButton" onClick={() => setManual(true)}>
+        <Plus className="h-4 w-4" /> Nieuwe afspraak
+      </button>
+
+      {detail && <BookingDetailModal detail={detail} onClose={() => setDetail(null)} onUpdateStatus={updateStatus} />}
 
       {manual && (
         <ManualBooking
@@ -669,6 +1048,371 @@ function AdminAgenda() {
       )}
     </PagePanel>
   );
+}
+
+function isOperationalBooking(booking: AdminBooking) {
+  return booking.booking_visibility_bucket !== "legacy_test";
+}
+
+function matchesBookingScope(booking: AdminBooking, scope: string) {
+  if (scope === "all") return true;
+  if (scope === "legacy") return booking.booking_visibility_bucket === "legacy_test";
+  if (scope === "setmore") return booking.source === "setmore_import";
+  if (scope === "online") return booking.source === "online" && isOperationalBooking(booking);
+  if (scope === "uncertain") return booking.booking_visibility_bucket === "uncertain_preserve";
+  return isOperationalBooking(booking);
+}
+
+function getAgendaFetchRange(dateKey: string, view: AgendaView) {
+  if (view === "week") {
+    const weekStart = startOfAmsterdamWeekKey(dateKey);
+    return {
+      from: amsterdamDateTimeToUtcIso(weekStart),
+      to: amsterdamDateTimeToUtcIso(addDaysToDateKey(weekStart, 7)),
+    };
+  }
+
+  if (view === "month") {
+    const monthStart = startOfAmsterdamMonthKey(dateKey);
+    return {
+      from: amsterdamDateTimeToUtcIso(monthStart),
+      to: amsterdamDateTimeToUtcIso(addMonthsToDateKey(monthStart, 1)),
+    };
+  }
+
+  if (view === "year") {
+    const year = dateKey.slice(0, 4);
+    return {
+      from: amsterdamDateTimeToUtcIso(`${year}-01-01`),
+      to: amsterdamDateTimeToUtcIso(`${Number(year) + 1}-01-01`),
+    };
+  }
+
+  return {
+    from: amsterdamDateTimeToUtcIso(dateKey),
+    to: amsterdamDateTimeToUtcIso(addDaysToDateKey(dateKey, 1)),
+  };
+}
+
+function getAgendaRangeLabel(date: Date, view: AgendaView) {
+  const dateKey = amsterdamDateKey(date);
+  if (view === "week") {
+    const startKey = startOfAmsterdamWeekKey(dateKey);
+    const endKey = addDaysToDateKey(startKey, 6);
+    const start = dateKeyToUtcNoon(startKey);
+    const end = dateKeyToUtcNoon(endKey);
+    return `${start.getUTCDate()} ${AGENDA_MONTHS[start.getUTCMonth()]} - ${end.getUTCDate()} ${AGENDA_MONTHS[end.getUTCMonth()]} ${end.getUTCFullYear()}`;
+  }
+  if (view === "month") {
+    return formatDateKey(startOfAmsterdamMonthKey(dateKey), { month: "long", year: "numeric" });
+  }
+  if (view === "year") {
+    return dateKey.slice(0, 4);
+  }
+  return formatDateKey(dateKey, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+function shiftAgendaDate(date: string, view: AgendaView, step: number) {
+  if (view === "week") return addDaysToDateKey(date, step * 7);
+  if (view === "month") return addMonthsToDateKey(date, step);
+  if (view === "year") return addYearsToDateKey(date, step);
+  return addDaysToDateKey(date, step);
+}
+
+function BookingCard({ booking, onSelect }: { booking: AdminBooking; onSelect: (booking: AdminBooking) => void }) {
+  const name = booking.customer_name || booking.customer_email;
+  const sourceLabel =
+    booking.booking_visibility_bucket === "legacy_test"
+      ? "Legacy/test"
+      : booking.source === "setmore_import"
+        ? "Setmore"
+        : booking.booking_visibility_bucket === "uncertain_preserve"
+          ? "Te controleren"
+          : booking.has_paid_payment
+            ? "Betaald online"
+            : booking.source;
+  return (
+    <button className="bookingBlock lovableBookingCard lovableBookingRow adminBookingCard" key={booking.id} onClick={() => onSelect(booking)}>
+      <AvatarInitials name={name} />
+      <span className="bookingCopy">
+        <strong>{name}</strong>
+        <small>{booking.service_name}</small>
+        <small>{formatLocal(booking.starts_at)}</small>
+        <small>{sourceLabel}</small>
+      </span>
+      <span className="bookingStatusSlot"><StatusBadge status={booking.status} /></span>
+    </button>
+  );
+}
+
+function BookingDetailModal({
+  detail,
+  onClose,
+  onUpdateStatus,
+}: {
+  detail: AdminBooking;
+  onClose: () => void;
+  onUpdateStatus: (booking: AdminBooking, newStatus: string, refundPolicy?: string) => void | Promise<void>;
+}) {
+  return (
+    <div className="modal">
+      <div className="modalPanel adminDetailSheet">
+        <div className="flex items-start gap-3">
+          <AvatarInitials name={detail.customer_name || detail.customer_email} size="lg" />
+          <div className="min-w-0">
+            <h2>{detail.customer_name || detail.customer_email}</h2>
+            <p className="truncateSafe">{detail.service_name} - {formatLocal(detail.starts_at)}</p>
+          </div>
+        </div>
+        <div className="detailTiles">
+          <div><span>Aanbetaling</span><strong>{cents(detail.deposit_cents)}</strong></div>
+          <div><span>Restbedrag</span><strong>{cents(Math.max(detail.price_cents - detail.deposit_cents, 0))}</strong></div>
+          <div><span>Bron</span><strong>{detail.source}</strong></div>
+          <div><span>Classificatie</span><strong>{detail.booking_data_classification ?? "REAL_PRESERVE"}</strong></div>
+        </div>
+        <StatusBadge status={detail.status} />
+        <div className="actions">
+          <button className="primary" onClick={() => void onUpdateStatus(detail, "completed")}>Afgerond</button>
+          <button className="secondary" onClick={() => void onUpdateStatus(detail, "no_show")}>No-show</button>
+          <button className="danger" onClick={() => void onUpdateStatus(detail, "cancelled", detail.source === "manual" ? "none" : "credit")}>Annuleren</button>
+          <button className="secondary" onClick={onClose}>Sluiten</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AgendaWeekCanvas({
+  bookings,
+  blockedSlots,
+  date,
+  onSelect,
+}: {
+  bookings: AdminBooking[];
+  blockedSlots: any[];
+  date: Date;
+  onSelect: (booking: AdminBooking) => void;
+}) {
+  const weekStart = startOfWeek(date);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const next = new Date(weekStart);
+    next.setDate(weekStart.getDate() + index);
+    return next;
+  });
+  const today = new Date();
+
+  return (
+    <div className="agendaWeekShell">
+      {blockedSlots.length > 0 && (
+        <div className="blockedStack">
+          {blockedSlots.map((blocked) => (
+            <div className="blockedBar" key={blocked.id}>
+              {formatLocal(blocked.starts_at)} - blokkade: {blocked.reason}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="agendaWeekCard">
+        <div className="agendaWeekScroller no-scrollbar">
+          <div className="agendaWeekGrid">
+            <div className="agendaWeekCorner" />
+            {days.map((day, index) => {
+              const isToday = sameDay(day, today);
+              return (
+                <div className={isToday ? "agendaDayHeader today" : "agendaDayHeader"} key={day.toISOString()}>
+                  <span>{AGENDA_DAYS[index]}</span>
+                  <strong>{day.getDate()} {AGENDA_MONTHS[day.getMonth()].toLowerCase()}</strong>
+                </div>
+              );
+            })}
+            <div className="agendaTimeGutter">
+              {AGENDA_HOURS.map((hour) => (
+                <div className="agendaHourLabel" key={hour}>{String(hour).padStart(2, "0")}:00</div>
+              ))}
+            </div>
+            {days.map((day) => (
+              <div className="agendaDayColumn" key={day.toISOString()}>
+                {AGENDA_HOURS.map((hour) => <div className="agendaHourCell" key={hour} />)}
+                {bookings.filter((booking) => sameDay(new Date(booking.starts_at), day)).map((booking) => {
+                  const start = new Date(booking.starts_at);
+                  const end = new Date(booking.ends_at);
+                  const startMin = start.getHours() * 60 + start.getMinutes() - AGENDA_HOURS[0] * 60;
+                  const duration = Math.max(15, (end.getTime() - start.getTime()) / 60000);
+                  const top = (startMin / 60) * AGENDA_HOUR_PX;
+                  const height = Math.max(34, (duration / 60) * AGENDA_HOUR_PX - 2);
+                  return (
+                    <button
+                      key={booking.id}
+                      className={`agendaWeekBooking status-${booking.status}`}
+                      style={{ top, height }}
+                      onClick={() => onSelect(booking)}
+                    >
+                      <strong>{booking.customer_name || booking.customer_email}</strong>
+                      <span>{booking.service_name}</span>
+                      {height > 76 && <small>{start.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AgendaMonthGrid({
+  bookings,
+  blockedSlots,
+  date,
+  onPickDay,
+}: {
+  bookings: AdminBooking[];
+  blockedSlots: any[];
+  date: Date;
+  onPickDay: (date: Date) => void;
+}) {
+  const monthStart = startOfMonth(date);
+  const gridStart = startOfWeek(monthStart);
+  const today = new Date();
+  const cells = Array.from({ length: 42 }, (_, index) => {
+    const next = new Date(gridStart);
+    next.setDate(gridStart.getDate() + index);
+    return next;
+  });
+  const counts = React.useMemo(() => countAgendaItemsByDay(bookings, blockedSlots), [bookings, blockedSlots]);
+
+  return (
+    <div className="agendaMonthShell">
+      <div className="agendaMonthCard">
+        <div className="agendaMonthWeekdays">
+          {AGENDA_DAYS.map((day) => <span key={day}>{day}</span>)}
+        </div>
+        <div className="agendaMonthGrid">
+          {cells.map((cell) => {
+            const key = amsterdamDateKey(cell);
+            const count = counts.get(key) ?? 0;
+            const inMonth = cell.getMonth() === date.getMonth();
+            const isToday = sameDay(cell, today);
+            return (
+              <button
+                type="button"
+                className={[
+                  "agendaMonthCell",
+                  inMonth ? "" : "outside",
+                  isToday ? "today" : "",
+                  count > 0 ? "hasItems" : "",
+                ].filter(Boolean).join(" ")}
+                key={key}
+                onClick={() => onPickDay(cell)}
+              >
+                <span className="agendaMonthDayNumber">{cell.getDate()}</span>
+                {count > 0 && (
+                  <span className="agendaMonthCount">
+                    {count} {count === 1 ? "item" : "items"}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AgendaYearGrid({
+  bookings,
+  blockedSlots,
+  date,
+  onPickMonth,
+}: {
+  bookings: AdminBooking[];
+  blockedSlots: any[];
+  date: Date;
+  onPickMonth: (date: Date) => void;
+}) {
+  const year = date.getFullYear();
+  const today = new Date();
+  const daysWithItems = React.useMemo(() => {
+    const set = new Set<string>();
+    bookings.forEach((booking) => {
+      const next = new Date(booking.starts_at);
+      const key = amsterdamDateKey(next);
+      if (key.slice(0, 4) === String(year)) set.add(key);
+    });
+    blockedSlots.forEach((blocked) => {
+      const next = new Date(blocked.starts_at);
+      const key = amsterdamDateKey(next);
+      if (key.slice(0, 4) === String(year)) set.add(key);
+    });
+    return set;
+  }, [bookings, blockedSlots, year]);
+
+  return (
+    <div className="agendaYearGrid">
+      {Array.from({ length: 12 }, (_, monthIndex) => {
+        const monthDate = new Date(year, monthIndex, 1);
+        const gridStart = startOfWeek(monthDate);
+        const cells = Array.from({ length: 42 }, (_, index) => {
+          const next = new Date(gridStart);
+          next.setDate(gridStart.getDate() + index);
+          return next;
+        });
+        const monthKey = String(monthIndex + 1).padStart(2, "0");
+        const yearMonthKey = `${year}-${monthKey}`;
+        const monthBookings = bookings.filter((booking) => amsterdamDateKey(new Date(booking.starts_at)).startsWith(yearMonthKey)).length;
+        const monthBlocks = blockedSlots.filter((blocked) => amsterdamDateKey(new Date(blocked.starts_at)).startsWith(yearMonthKey)).length;
+        const isCurrentMonth = sameMonth(monthDate, today);
+
+        return (
+          <button type="button" className={isCurrentMonth ? "agendaYearMonth current" : "agendaYearMonth"} key={monthDate.toISOString()} onClick={() => onPickMonth(monthDate)}>
+            <span className="agendaYearMonthHeader">
+              <strong>{AGENDA_MONTHS[monthIndex]}</strong>
+              {(monthBookings + monthBlocks) > 0 && <small>{monthBookings + monthBlocks}</small>}
+            </span>
+            <span className="agendaYearMiniWeekdays">
+              {AGENDA_DAYS.map((day) => <i key={day}>{day.slice(0, 1)}</i>)}
+            </span>
+            <span className="agendaYearMiniGrid">
+              {cells.map((cell) => {
+                const inMonth = cell.getMonth() === monthIndex;
+                const isToday = sameDay(cell, today);
+                const hasItems = daysWithItems.has(amsterdamDateKey(cell));
+                return (
+                  <span
+                    className={[
+                      "agendaYearMiniDay",
+                      inMonth ? "" : "outside",
+                      isToday ? "today" : "",
+                      hasItems && !isToday ? "hasItems" : "",
+                    ].filter(Boolean).join(" ")}
+                    key={`${monthIndex}-${cell.toISOString()}`}
+                  >
+                    {cell.getDate()}
+                  </span>
+                );
+              })}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function countAgendaItemsByDay(bookings: AdminBooking[], blockedSlots: any[]) {
+  const counts = new Map<string, number>();
+  bookings.forEach((booking) => {
+    const key = amsterdamDateKey(new Date(booking.starts_at));
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  });
+  blockedSlots.forEach((blocked) => {
+    const key = amsterdamDateKey(new Date(blocked.starts_at));
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  });
+  return counts;
 }
 
 function ManualBooking({ services, onClose, onDone }: { services: Service[]; onClose: () => void; onDone: () => void }) {
@@ -697,7 +1441,13 @@ function ManualBooking({ services, onClose, onDone }: { services: Service[]; onC
             <option value={service.id} key={service.id}>{service.name}</option>
           ))}
         </select>
-        <input type="datetime-local" onChange={(event) => setForm({ ...form, starts_at: new Date(event.target.value).toISOString() })} />
+        <input
+          type="datetime-local"
+          onChange={(event) => {
+            const [datePart, timePart] = event.target.value.split("T");
+            setForm({ ...form, starts_at: datePart && timePart ? amsterdamDateTimeToUtcIso(datePart, timePart) : "" });
+          }}
+        />
         <input placeholder="Naam" onChange={(event) => setForm({ ...form, full_name: event.target.value })} />
         <input placeholder="E-mail" onChange={(event) => setForm({ ...form, email: event.target.value })} />
         <input placeholder="Telefoon" onChange={(event) => setForm({ ...form, phone_e164: event.target.value })} />
@@ -717,14 +1467,22 @@ function AdminAvailability() {
   const [rule, setRule] = React.useState({ id: "", weekday: 1, opens_at: "09:00", closes_at: "18:00", is_active: true, max_bookings_per_day: "" });
   const [block, setBlock] = React.useState({ date: isoDate(), start_time: "", end_time: "", note: "" });
   const [override, setOverride] = React.useState({ date: isoDate(), is_closed: false, opens_at: "", closes_at: "", max_bookings: "", note: "" });
-  const [range, setRange] = React.useState({ date_from: isoDate(), date_to: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) });
+  const [range, setRange] = React.useState({ date_from: isoDate(), date_to: addDaysToDateKey(isoDate(), 60) });
   const [conflicts, setConflicts] = React.useState<any[]>([]);
+  const [scheduleMessage, setScheduleMessage] = React.useState("");
   const [blockMessage, setBlockMessage] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [lastLoadedAt, setLastLoadedAt] = React.useState(cached?.fetchedAt ?? 0);
   const weekdays = ["Zo", "Ma", "Di", "Wo", "Do", "Vr", "Za"];
   const blockCutoff = Date.now() + 30 * 24 * 60 * 60 * 1000;
   const upcomingBlocks = data.blocked_slots.filter((item) => new Date(item.starts_at).getTime() <= blockCutoff);
+  const rulesByWeekday = weekdays.map((day, weekday) => ({
+    day,
+    weekday,
+    rules: data.rules
+      .filter((currentRule) => currentRule.weekday === weekday)
+      .sort((a, b) => String(a.opens_at).localeCompare(String(b.opens_at))),
+  }));
 
   React.useEffect(() => {
     const entry = readCache<typeof data>(cacheKey);
@@ -757,23 +1515,61 @@ function AdminAvailability() {
   }
 
   async function saveRule() {
-    const existing = data.rules.find((item) => item.id === rule.id || item.weekday === rule.weekday);
+    setScheduleMessage("");
+    if (rule.opens_at >= rule.closes_at) {
+      setScheduleMessage("De eindtijd moet na de begintijd liggen.");
+      return;
+    }
+    const existing = data.rules.find((item) => item.id === rule.id);
     const payload = {
       ...rule,
       id: existing?.id ?? rule.id,
       max_bookings_per_day: rule.max_bookings_per_day === "" ? null : Number(rule.max_bookings_per_day),
     };
-    await supabase.functions.invoke("admin-manage-availability", {
+    const { data: result } = await supabase.functions.invoke("admin-manage-availability", {
       body: { action: existing ? "update_rule" : "create_rule", payload },
     });
+    if (result?.status !== 200) {
+      setScheduleMessage(result?.code === "INVALID_TIME_RANGE" ? "De eindtijd moet na de begintijd liggen." : "Roosterregel opslaan is niet gelukt.");
+      return;
+    }
     setRule({ id: "", weekday: 1, opens_at: "09:00", closes_at: "18:00", is_active: true, max_bookings_per_day: "" });
+    setScheduleMessage(existing ? "Werkblok bijgewerkt." : "Werkblok toegevoegd.");
     await load(true);
   }
 
   async function setMaxBookings(weekday: number, value: string) {
     await supabase.functions.invoke("admin-manage-availability", {
-      body: { action: "set_max_bookings", weekday, max_bookings_per_day: value === "" ? null : Number(value) },
+      body: {
+        action: "set_max_bookings",
+        payload: { weekday, max_bookings_per_day: value === "" ? null : Number(value) },
+      },
     });
+    await load(true);
+  }
+
+  async function setWeekdayActive(weekday: number, isActive: boolean) {
+    const dayRules = data.rules.filter((item) => item.weekday === weekday);
+    if (isActive && dayRules.length === 0) {
+      await supabase.functions.invoke("admin-manage-availability", {
+        body: {
+          action: "create_rule",
+          payload: { weekday, opens_at: "09:00", closes_at: "18:00", is_active: true, max_bookings_per_day: null },
+        },
+      });
+    } else {
+      await supabase.functions.invoke("admin-manage-availability", {
+        body: { action: "set_weekday_active", payload: { weekday, is_active: isActive } },
+      });
+    }
+    setScheduleMessage(isActive ? "Dag opengezet." : "Dag gesloten.");
+    await load(true);
+  }
+
+  async function deleteRule(id: string) {
+    await supabase.functions.invoke("admin-manage-availability", { body: { action: "delete_rule", payload: { id } } });
+    if (rule.id === id) setRule({ id: "", weekday: 1, opens_at: "09:00", closes_at: "18:00", is_active: true, max_bookings_per_day: "" });
+    setScheduleMessage("Werkblok verwijderd.");
     await load(true);
   }
 
@@ -784,7 +1580,14 @@ function AdminAvailability() {
       return;
     }
     const { data: result, error } = await supabase.functions.invoke("admin-manage-availability", {
-      body: { action: "add_block", ...block },
+      body: {
+        action: "create_blocked_slot",
+        payload: {
+          starts_at: amsterdamDateTimeToUtcIso(block.date, block.start_time),
+          ends_at: amsterdamDateTimeToUtcIso(block.date, block.end_time),
+          reason: block.note || "Blokkade",
+        },
+      },
     });
     if (error || result?.status !== 201) {
       setBlockMessage(result?.code === "INVALID_TIME_RANGE" ? "De eindtijd moet na de begintijd liggen." : "Blokkade opslaan is niet gelukt.");
@@ -797,7 +1600,7 @@ function AdminAvailability() {
   }
 
   async function deleteBlock(id: string) {
-    await supabase.functions.invoke("admin-manage-availability", { body: { action: "delete_block", id } });
+    await supabase.functions.invoke("admin-manage-availability", { body: { action: "delete_blocked_slot", payload: { id } } });
     await load(true);
   }
 
@@ -805,19 +1608,21 @@ function AdminAvailability() {
     await supabase.functions.invoke("admin-manage-availability", {
       body: {
         action: "set_override",
-        date: override.date,
-        is_closed: override.is_closed,
-        opens_at: override.opens_at || undefined,
-        closes_at: override.closes_at || undefined,
-        max_bookings: override.max_bookings === "" ? null : Number(override.max_bookings),
-        note: override.note || undefined,
+        payload: {
+          date: override.date,
+          is_closed: override.is_closed,
+          opens_at: override.opens_at || undefined,
+          closes_at: override.closes_at || undefined,
+          max_bookings: override.max_bookings === "" ? null : Number(override.max_bookings),
+          note: override.note || undefined,
+        },
       },
     });
     await load(true);
   }
 
   async function deleteOverride(date: string) {
-    await supabase.functions.invoke("admin-manage-availability", { body: { action: "delete_override", date } });
+    await supabase.functions.invoke("admin-manage-availability", { body: { action: "delete_override", payload: { date } } });
     await load(true);
   }
 
@@ -827,8 +1632,11 @@ function AdminAvailability() {
       subtitle={`Beheer weekrooster, dag-overrides, maximale boekingen per dag en blokkades${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`}
       actions={<RefreshButton loading={loading} onClick={() => void load(true)} />}
     >
+      <section className="availabilitySection">
       <h2>Weekrooster</h2>
-      <div className="actions">
+      <p className="text-muted-foreground">Voeg meerdere werkblokken per dag toe, bijvoorbeeld ochtend, middag en avond. Dag-overrides vervangen deze blokken alleen voor die specifieke datum.</p>
+      {scheduleMessage && <div className="notice">{scheduleMessage}</div>}
+      <div className="actions availabilityForm">
         <select value={rule.weekday} onChange={(event) => setRule({ ...rule, weekday: Number(event.target.value) })}>
           {weekdays.map((day, index) => <option key={day} value={index}>{day}</option>)}
         </select>
@@ -836,22 +1644,47 @@ function AdminAvailability() {
         <input type="time" value={rule.closes_at} onChange={(event) => setRule({ ...rule, closes_at: event.target.value })} />
         <input type="number" min="0" placeholder="Max boekingen/dag" value={rule.max_bookings_per_day} onChange={(event) => setRule({ ...rule, max_bookings_per_day: event.target.value })} />
         <label><input type="checkbox" checked={rule.is_active} onChange={(event) => setRule({ ...rule, is_active: event.target.checked })} /> Actief</label>
-        <button className="primary" onClick={() => void saveRule()}>Regel opslaan</button>
+        <button className="primary" onClick={() => void saveRule()}>{rule.id ? "Werkblok bijwerken" : "Werkblok toevoegen"}</button>
+        {rule.id && <button className="secondary" onClick={() => setRule({ id: "", weekday: 1, opens_at: "09:00", closes_at: "18:00", is_active: true, max_bookings_per_day: "" })}>Nieuw blok</button>}
       </div>
 
-      <div className="table">
-        {data.rules.map((currentRule) => (
-          <div className="tableRow lovableDataRow" key={currentRule.id}>
-            <span>{weekdays[currentRule.weekday] ?? `Dag ${currentRule.weekday}`}</span>
-            <span>{currentRule.opens_at} - {currentRule.closes_at}</span>
-            <StatusPill status={currentRule.is_active ? "confirmed" : "cancelled"} />
-            <span>Max: {currentRule.max_bookings_per_day ?? "geen limiet"}</span>
-            <input type="number" min="0" placeholder="Nieuw max" onBlur={(event) => void setMaxBookings(currentRule.weekday, event.target.value)} />
-            <button className="secondary" onClick={() => setRule({ id: currentRule.id, weekday: currentRule.weekday, opens_at: currentRule.opens_at?.slice(0, 5), closes_at: currentRule.closes_at?.slice(0, 5), is_active: currentRule.is_active, max_bookings_per_day: currentRule.max_bookings_per_day ?? "" })}>Bewerk</button>
+      <div className="availabilityRuleGrid">
+        {rulesByWeekday.map(({ day, weekday, rules }) => {
+          const isOpen = rules.some((currentRule) => currentRule.is_active);
+          const dayLimit = rules.find((currentRule) => currentRule.max_bookings_per_day !== null && currentRule.max_bookings_per_day !== undefined)?.max_bookings_per_day ?? "";
+          return (
+          <div className="availabilityDayCard" key={day}>
+            <div className="availabilityDayHeader">
+              <span className="availabilityDayName">{day}</span>
+              <StatusPill status={isOpen ? "confirmed" : "cancelled"} />
+            </div>
+            <button className={isOpen ? "secondary" : "primary"} onClick={() => void setWeekdayActive(weekday, !isOpen)}>
+              {isOpen ? "Dag sluiten" : "Dag openen"}
+            </button>
+            <div className="availabilityRuleList">
+              {rules.length === 0 ? (
+                <span className="text-muted-foreground">Geen werkblokken ingesteld.</span>
+              ) : rules.map((currentRule) => (
+                <div className="availabilityRuleItem" key={currentRule.id}>
+                  <strong>{currentRule.opens_at?.slice(0, 5)} - {currentRule.closes_at?.slice(0, 5)}</strong>
+                  <span className="text-muted-foreground">Max: {currentRule.max_bookings_per_day ?? "geen limiet"}</span>
+                  <span className="text-muted-foreground">{currentRule.is_active ? "Actief" : "Inactief"}</span>
+                  <div className="actions">
+                    <button className="secondary" onClick={() => setRule({ id: currentRule.id, weekday: currentRule.weekday, opens_at: currentRule.opens_at?.slice(0, 5), closes_at: currentRule.closes_at?.slice(0, 5), is_active: currentRule.is_active, max_bookings_per_day: currentRule.max_bookings_per_day ?? "" })}>Bewerk</button>
+                    <button className="danger" onClick={() => void deleteRule(currentRule.id)}>Verwijder</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <input type="number" min="0" placeholder="Max voor hele dag" defaultValue={dayLimit} onBlur={(event) => void setMaxBookings(weekday, event.target.value)} />
+            <button className="secondary" onClick={() => setRule({ id: "", weekday, opens_at: "09:00", closes_at: "18:00", is_active: true, max_bookings_per_day: dayLimit })}>Blok toevoegen</button>
           </div>
-        ))}
+          );
+        })}
       </div>
+      </section>
 
+      <section className="availabilitySection">
       <h2>Dag-overrides</h2>
       <div className="actions">
         <input type="date" value={range.date_from} onChange={(event) => setRange({ ...range, date_from: event.target.value })} />
@@ -880,7 +1713,9 @@ function AdminAvailability() {
           </div>
         ))}
       </div>
+      </section>
 
+      <section className="availabilitySection">
       <h2>Tijdslot blokkeren</h2>
       <div className="formGrid">
         <input aria-label="Datum" type="date" value={block.date} onChange={(event) => setBlock({ ...block, date: event.target.value })} />
@@ -903,6 +1738,7 @@ function AdminAvailability() {
           </div>
         ))}
       </div>
+      </section>
     </PagePanel>
   );
 }
@@ -947,30 +1783,48 @@ function AdminServices() {
   }
 
   return (
-    <PagePanel title="Diensten" subtitle={`Beheer behandelingen, prijzen en aanbetalingen${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} actions={<RefreshButton loading={loading} onClick={() => void load(true)} />}>
-      <div className="formGrid">
-        <input placeholder="Naam" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
-        <input placeholder="Prijs in centen" type="number" value={form.price_cents} onChange={(event) => setForm({ ...form, price_cents: Number(event.target.value) })} />
-        <input placeholder="Duur" type="number" value={form.duration_minutes} onChange={(event) => setForm({ ...form, duration_minutes: Number(event.target.value) })} />
-      </div>
-      <div className="actions">
-        <select value={form.deposit_type} onChange={(event) => setForm({ ...form, deposit_type: event.target.value })}>
-          <option value="fixed">Vast</option>
-          <option value="percentage">Percentage</option>
-        </select>
-        <input placeholder="Aanbetaling" type="number" value={form.deposit_value} onChange={(event) => setForm({ ...form, deposit_value: Number(event.target.value) })} />
-        <label><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /> Actief</label>
-        <button className="primary" onClick={() => void save()}>Opslaan</button>
-      </div>
-      <div className="table">
-        {services.length === 0 ? <EmptyPanel>Geen diensten gevonden.</EmptyPanel> : services.map((service) => (
-          <button className="tableRow lovableDataRow" key={service.id} onClick={() => setForm(service)}>
-            <span>{service.name}</span>
-            <span>{cents(service.price_cents)}</span>
-            <span>{service.upcoming_count} aankomend</span>
-            <StatusPill status={service.is_active ? "confirmed" : "cancelled"} />
-          </button>
-        ))}
+    <PagePanel title="Diensten" subtitle={`Beheer behandelingen, prijzen en aanbetalingen${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} actions={<><RefreshButton loading={loading} onClick={() => void load(true)} /><button className="primary" onClick={() => setForm({ name: "", description: "", price_cents: 0, duration_minutes: 30, buffer_minutes: 0, deposit_type: "fixed", deposit_value: 0, is_active: true })}><Plus className="h-4 w-4" /> Nieuwe dienst</button></>}>
+      <div className="adminTwoColumn servicesLayout">
+        <div className="serviceCardsGrid">
+          {services.length === 0 ? <EmptyPanel>Geen diensten gevonden.</EmptyPanel> : services.map((service) => (
+            <button className="serviceAdminCard" key={service.id} onClick={() => setForm(service)}>
+              <div className="flex items-start justify-between gap-3">
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="h-10 w-10 shrink-0 rounded-xl bg-primary/15 text-primary grid place-items-center"><Scissors className="h-4 w-4" /></span>
+                  <span className="min-w-0">
+                    <strong className="block truncateSafe">{service.name}</strong>
+                    <small className="block truncateSafe text-muted-foreground">{service.description || `${service.upcoming_count ?? 0} aankomend`}</small>
+                  </span>
+                </span>
+                <StatusPill status={service.is_active ? "confirmed" : "cancelled"} />
+              </div>
+              <div className="serviceMetricGrid">
+                <span><small>Duur</small><strong>{service.duration_minutes} min</strong></span>
+                <span><small>Prijs</small><strong>{cents(service.price_cents)}</strong></span>
+                <span><small>Aanbetaling</small><strong>{service.deposit_type === "fixed" ? cents(service.deposit_value) : `${service.deposit_value}%`}</strong></span>
+              </div>
+              <span className="secondary w-full">Bewerken</span>
+            </button>
+          ))}
+        </div>
+        <aside className="adminEditorPanel">
+          <h2>{form.id ? "Dienst bewerken" : "Nieuwe dienst"}</h2>
+          <p>Production velden voor prijs, duur, aanbetaling en actief-status blijven behouden.</p>
+          <div className="formGrid">
+            <input placeholder="Naam" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+            <input placeholder="Prijs in centen" type="number" value={form.price_cents} onChange={(event) => setForm({ ...form, price_cents: Number(event.target.value) })} />
+            <input placeholder="Duur" type="number" value={form.duration_minutes} onChange={(event) => setForm({ ...form, duration_minutes: Number(event.target.value) })} />
+          </div>
+          <div className="actions">
+            <select value={form.deposit_type} onChange={(event) => setForm({ ...form, deposit_type: event.target.value })}>
+              <option value="fixed">Vast</option>
+              <option value="percentage">Percentage</option>
+            </select>
+            <input placeholder="Aanbetaling" type="number" value={form.deposit_value} onChange={(event) => setForm({ ...form, deposit_value: Number(event.target.value) })} />
+            <label><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /> Actief</label>
+            <button className="primary" onClick={() => void save()}>Opslaan</button>
+          </div>
+        </aside>
       </div>
     </PagePanel>
   );
@@ -1018,15 +1872,15 @@ function AdminClients() {
   }
 
   return (
-    <PagePanel title="Klanten" subtitle={`Zoek klanten, tegoeden, notities en blokkades${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} actions={<><input placeholder="Zoeken" value={q} onChange={(event) => setQ(event.target.value)} /><RefreshButton loading={loading} onClick={() => void load(true)} /></>}>
+    <PagePanel title="Klanten" subtitle={`Zoek klanten, tegoeden, notities en blokkades${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} mobileActionBar actions={<><div className="relative bookingSearchControl"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input className="pl-10" placeholder="Zoek klant of e-mail" value={q} onChange={(event) => setQ(event.target.value)} /></div><RefreshButton loading={loading} onClick={() => void load(true)} /></>}>
       <div className="table">
         {customers.length === 0 ? <EmptyPanel>Geen klanten gevonden.</EmptyPanel> : customers.map((customer) => {
           const name = customer.full_name || customer.email;
           return (
             <div className="tableRow clientRow lovableDataRow" key={customer.id}>
               <span className="clientIdentity"><AvatarInitials name={name} size="sm" /><strong>{name}</strong></span>
-              <span>{customer.email}</span>
-              <span>{customer.phone_e164 || "-"}</span>
+              <span className="truncateSafe">{customer.email}</span>
+              <span className="truncateSafe">{customer.phone_e164 || "-"}</span>
               <span>{customer.visit_count} bezoeken</span>
               <span>{customer.last_visit_at ? formatLocal(customer.last_visit_at) : "-"}</span>
               <span>{cents(customer.credit_cents)}</span>
@@ -1054,20 +1908,33 @@ function AdminAnnouncements() {
   return (
     <PagePanel title="Aankondigingen" subtitle="Maak broadcasts met preview en stuur naar opt-in klanten." actions={<button className="secondary" onClick={() => { setTitle(`De agenda voor ${month} staat open`); setBody(`Je kunt nu boeken via ${window.location.origin}`); }}>Agenda open</button>}>
       {message && <div className="notice">{message}</div>}
-      <div className="actions">
-        <RefreshButton onClick={() => setMessage("")} />
-        <button className="primary" onClick={() => void send()}>Broadcast versturen</button>
-      </div>
-      <input placeholder="Titel" value={title} onChange={(event) => setTitle(event.target.value)} />
-      <div className="editorToolbar">
-        <button type="button" onClick={() => document.execCommand("bold")}>B</button>
-        <button type="button" onClick={() => document.execCommand("italic")}>I</button>
-      </div>
-      <div className="editor" contentEditable onInput={(event) => setBody(event.currentTarget.innerHTML)}>{body}</div>
-      <h2>Preview</h2>
-      <div className="preview lovablePreview">
-        <h3>{title}</h3>
-        <div dangerouslySetInnerHTML={{ __html: body }} />
+      <div className="adminTwoColumn announcementsLayout">
+        <section className="adminEditorPanel">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2>Nieuwe aankondiging</h2>
+              <p>Versturen gebruikt de bestaande `send-broadcast` function.</p>
+            </div>
+            <Megaphone className="h-5 w-5 text-primary" />
+          </div>
+          <input placeholder="Titel" value={title} onChange={(event) => setTitle(event.target.value)} />
+          <div className="editorToolbar">
+            <button type="button" onClick={() => document.execCommand("bold")}>B</button>
+            <button type="button" onClick={() => document.execCommand("italic")}>I</button>
+          </div>
+          <div className="editor" contentEditable onInput={(event) => setBody(event.currentTarget.innerHTML)}>{body}</div>
+          <div className="actions">
+            <RefreshButton onClick={() => setMessage("")} />
+            <button className="primary" onClick={() => void send()}>Broadcast versturen</button>
+          </div>
+        </section>
+        <section className="adminEditorPanel">
+          <h2>Preview</h2>
+          <div className="preview lovablePreview">
+            <h3>{title || "Titel"}</h3>
+            <div dangerouslySetInnerHTML={{ __html: body || "Je bericht verschijnt hier..." }} />
+          </div>
+        </section>
       </div>
     </PagePanel>
   );
@@ -1116,14 +1983,25 @@ function AdminReviews() {
 
   return (
     <PagePanel title="Reviews" subtitle={`Publiceer of verberg klantbeoordelingen${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} actions={<><FilterChips chips={[{ value: "all", label: "Alle reviews" }, { value: "visible", label: "Gepubliceerd" }, { value: "hidden", label: "In behandeling" }]} value={filter} onChange={setFilter} className="adminChips" /><RefreshButton loading={loading} onClick={() => void load(true)} /></>}>
-      <div className="table">
+      <div className="reviewCardsGrid">
         {reviews.length === 0 ? <EmptyPanel>Geen reviews gevonden.</EmptyPanel> : reviews.map((review) => (
-          <div className="tableRow reviewRow lovableDataRow" key={review.id}>
-            <span>{review.full_name || review.email}</span>
-            <span>{review.service_name} - {formatLocal(review.starts_at)}</span>
-            <span><Stars value={review.rating} /></span>
+          <div className="reviewAdminCard" key={review.id}>
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0">
+                <strong className="block truncateSafe">{review.full_name || review.email}</strong>
+                <small className="block truncateSafe text-muted-foreground">
+                  {review.starts_at
+                    ? `${review.service_name ?? "Afspraak"} - ${formatLocal(review.starts_at)}`
+                    : `Historische review${review.historical_period ? ` - ${review.historical_period}` : ""}`}
+                </small>
+              </span>
+              <Stars value={review.rating} />
+            </div>
             <p>{review.body}</p>
-            <label><input type="checkbox" checked={review.is_visible} onChange={() => void toggle(review)} /> Gepubliceerd</label>
+            <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">{review.is_visible ? "Zichtbaar op site" : "Verborgen"}</span>
+              <label><input type="checkbox" checked={review.is_visible} onChange={() => void toggle(review)} /> Gepubliceerd</label>
+            </div>
           </div>
         ))}
       </div>
@@ -1134,8 +2012,8 @@ function AdminReviews() {
 function AdminStats() {
   const now = new Date();
   const defaultRange = monthRange(now);
-  const [from, setFrom] = React.useState(defaultRange.start.toISOString().slice(0, 10));
-  const [to, setTo] = React.useState(defaultRange.end.toISOString().slice(0, 10));
+  const [from, setFrom] = React.useState(defaultRange.start);
+  const [to, setTo] = React.useState(defaultRange.end);
   const cacheKey = `stats:${from}:${to}`;
   const cached = readCache<{ stats: any; mollie: any }>(cacheKey);
   const [stats, setStats] = React.useState<any>(cached?.data?.stats ?? null);
@@ -1160,7 +2038,7 @@ function AdminStats() {
     if (!force && isCacheFresh(entry)) return;
     setLoading(true);
     try {
-      const body = { date_from: new Date(from).toISOString(), date_to: new Date(to).toISOString() };
+      const body = { date_from: amsterdamDateTimeToUtcIso(from), date_to: amsterdamDateTimeToUtcIso(to) };
       const [{ data: statsData }, { data: mollieData }] = await Promise.all([
         supabase.functions.invoke("admin-stats", { body }),
         supabase.functions.invoke("admin-mollie-payments", { body }),
@@ -1201,12 +2079,12 @@ function AdminStats() {
     return result;
   }, { collected: 0, mollieFees: 0, platformFees: 0 });
   const netToBarber = Math.max(totals.collected - totals.mollieFees - totals.platformFees, 0);
-  const invoiceSummary = buildInvoiceSummary(paidPayments, new Date(from));
+  const invoiceSummary = buildInvoiceSummary(paidPayments, dateKeyToUtcNoon(from));
 
   return (
-    <PagePanel title="Statistieken" subtitle={`Live omzet, boekingen en klanttrends${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} actions={<><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /><RefreshButton loading={loading} onClick={() => void load(true)} /></>}>
+    <PagePanel title="Statistieken" subtitle={`Live omzet, boekingen en klanttrends${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} mobileActionBar actions={<><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /><RefreshButton loading={loading} onClick={() => void load(true)} /></>}>
       {stats ? (
-        <div className="metrics adminMetrics lovableMetrics">
+        <div className="metrics adminMetrics lovableMetrics statsKpiGrid">
           <KPICard label="Boekingen" value={String(stats.bookings.total)} icon={CalendarDays} />
           <KPICard label="No-show" value={`${stats.no_show_pct}%`} icon={Clock} positive={false} />
           <KPICard label="Aanbetalingen" value={cents(stats.deposit_revenue_cents)} icon={ShoppingBag} />
@@ -1291,6 +2169,332 @@ function AdminStats() {
   );
 }
 
+function AdminInvoices() {
+  const now = new Date();
+  const defaultRange = monthRange(now);
+  const [from, setFrom] = React.useState(defaultRange.start);
+  const [to, setTo] = React.useState(defaultRange.end);
+  const cacheKey = `invoices:${from}:${to}`;
+  const cached = readCache<{ mollie: any; invoices: PlatformInvoice[] }>(cacheKey);
+  const [mollie, setMollie] = React.useState<any>(cached?.data?.mollie ?? null);
+  const [invoices, setInvoices] = React.useState<PlatformInvoice[]>(cached?.data?.invoices ?? []);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [invoiceSending, setInvoiceSending] = React.useState(false);
+  const [invoiceMessage, setInvoiceMessage] = React.useState("");
+  const [showAllTransactions, setShowAllTransactions] = React.useState(false);
+  const [expandedPaymentId, setExpandedPaymentId] = React.useState<string | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = React.useState(cached?.fetchedAt ?? 0);
+
+  React.useEffect(() => {
+    const entry = readCache<{ mollie: any; invoices: PlatformInvoice[] }>(cacheKey);
+    if (entry) {
+      setMollie(entry.data.mollie);
+      setInvoices(entry.data.invoices);
+      setLastLoadedAt(entry.fetchedAt);
+    }
+    void load(false);
+  }, [cacheKey]);
+
+  async function load(force = false) {
+    const entry = readCache<{ mollie: any; invoices: PlatformInvoice[] }>(cacheKey);
+    if (!force && isCacheFresh(entry)) return;
+    setLoading(true);
+    setError("");
+    try {
+      const body = { date_from: amsterdamDateTimeToUtcIso(from), date_to: amsterdamDateTimeToUtcIso(to) };
+      const [{ data: mollieData, error: mollieError }, { data: invoiceData, error: invoiceError }] = await Promise.all([
+        supabase.functions.invoke("admin-mollie-payments", { body }),
+        supabase.functions.invoke("admin-platform-invoices", { body: { limit: 24 } }),
+      ]);
+      if (mollieError || mollieData?.status !== 200) throw mollieError ?? new Error(mollieData?.code ?? "MOLLIE_PAYMENTS_FAILED");
+      if (invoiceError || invoiceData?.status !== 200) throw invoiceError ?? new Error(invoiceData?.code ?? "INVOICES_FAILED");
+      const nextData = { mollie: mollieData, invoices: invoiceData.invoices ?? [] };
+      setMollie(nextData.mollie);
+      setInvoices(nextData.invoices);
+      writeCache(cacheKey, nextData);
+      setLastLoadedAt(Date.now());
+    } catch (err) {
+      setError(getErrorMessage(err, "Factuurgegevens laden is niet gelukt."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function sendMonthlyInvoice() {
+    setInvoiceSending(true);
+    setInvoiceMessage("");
+    try {
+      const { data, error: sendError } = await supabase.functions.invoke("send-monthly-invoice", { body: {} });
+      if (sendError || data?.success !== true) throw sendError ?? new Error(data?.code ?? "SEND_FAILED");
+      setInvoiceMessage(`Maandfactuur verstuurd voor ${data.period_label}.`);
+      await load(true);
+    } catch (err) {
+      setInvoiceMessage(getErrorMessage(err, "Versturen van de maandfactuur is niet gelukt."));
+    } finally {
+      setInvoiceSending(false);
+    }
+  }
+
+  const livePaidPayments: MollieAdminPayment[] = (mollie?.payments ?? []).filter((payment: MollieAdminPayment) => payment.payment_mode === "live" && payment.status === "paid");
+  const invoiceSummary = buildInvoiceSummary(livePaidPayments, dateKeyToUtcNoon(from));
+  const currentInvoice = invoices.find((invoice) => invoice.payment_mode === "live" && invoice.period_start >= from && invoice.period_start < to);
+  const currentStatus = currentInvoice?.status ?? "in_progress";
+  const allPayments = ((mollie?.payments ?? []) as MollieAdminPayment[]);
+  const visiblePayments = showAllTransactions ? allPayments : allPayments.slice(0, 6);
+  const currentPeriodLabel = invoiceSummary.periodLabel;
+
+  return (
+    <PagePanel
+      title="Facturen"
+      subtitle={`Application fees, BTW en maandfacturen${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`}
+      mobileActionBar
+      actions={<><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /><RefreshButton loading={loading} onClick={() => void load(true)} /></>}
+    >
+      <div className="invoicePage">
+        {error ? <div className="dangerNotice invoiceAlert">Factuurgegevens laden is niet gelukt. Probeer opnieuw met Vernieuwen.</div> : null}
+
+        {loading && !mollie ? (
+          <InvoiceSkeleton />
+        ) : (
+          <>
+            <section className="invoiceTopGrid">
+              <div className="invoiceHeroCard">
+                <div className="invoiceHeroTop">
+                  <div>
+                    <span className="invoiceEyebrow">Huidige factuurperiode</span>
+                    <h2>{currentPeriodLabel}</h2>
+                  </div>
+                  <span className={`invoiceStatusPill ${currentStatus === "open" ? "open" : "progress"}`}>
+                    {formatInvoiceStatus(currentStatus)}
+                  </span>
+                </div>
+                <div className="invoiceHeroTotal">
+                  <span>Totaal incl. BTW</span>
+                  <strong>{cents(invoiceSummary.totalInclVatCents)}</strong>
+                  <p>{invoiceSummary.bookingCount} betaalde live transacties · {cents(invoiceSummary.depositsCents)} ontvangen aanbetalingen</p>
+                </div>
+                <div className="invoiceMetricStrip">
+                  <div>
+                    <span>Application fees</span>
+                    <strong>{cents(invoiceSummary.feeExVatCents)}</strong>
+                  </div>
+                  <div>
+                    <span>BTW 21%</span>
+                    <strong>{cents(invoiceSummary.vatCents)}</strong>
+                  </div>
+                  <div>
+                    <span>Transacties</span>
+                    <strong>{invoiceSummary.bookingCount}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <aside className="invoiceSideStack">
+                <div className="invoiceBreakdownCard">
+                  <div className="invoiceCardHeader">
+                    <h3>Opbouw factuurbedrag</h3>
+                    <span>{currentInvoice ? formatInvoicePeriod(currentInvoice) : "Nog geen record"}</span>
+                  </div>
+                  <dl className="invoiceBreakdownList">
+                    <div><dt>Application fees excl. BTW</dt><dd>{cents(invoiceSummary.feeExVatCents)}</dd></div>
+                    <div><dt>BTW 21%</dt><dd>{cents(invoiceSummary.vatCents)}</dd></div>
+                    <div><dt>Betaalde transacties</dt><dd>{invoiceSummary.bookingCount}</dd></div>
+                    <div><dt>Ontvangen aanbetalingen</dt><dd>{cents(invoiceSummary.depositsCents)}</dd></div>
+                    <div className="total"><dt>Totaal incl. BTW</dt><dd>{cents(invoiceSummary.totalInclVatCents)}</dd></div>
+                  </dl>
+                </div>
+
+                <div className="invoiceDocumentCard">
+                  <div>
+                    <h3>Factuurdocument</h3>
+                    <p>Er wordt momenteel nog geen PDF gegenereerd.</p>
+                  </div>
+                  <button type="button" className="secondary" disabled>
+                    <Download className="h-4 w-4" />
+                    PDF nog niet beschikbaar
+                  </button>
+                </div>
+
+                <div className="invoiceActionCard">
+                  <button className="primary" onClick={() => void sendMonthlyInvoice()} disabled={invoiceSending}>
+                    <Mail className={invoiceSending ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+                    {invoiceSending ? "Factuur wordt verstuurd..." : "Verstuur maandfactuur"}
+                  </button>
+                  {invoiceMessage ? <p>{invoiceMessage}</p> : <p>Verstuurt de bestaande maandelijkse e-mailsamenvatting via de productie-functie.</p>}
+                </div>
+              </aside>
+            </section>
+
+            {invoiceSummary.bookingCount === 0 ? (
+              <div className="notice">Geen betaalde live Mollie-transacties in deze periode.</div>
+            ) : null}
+
+            <section className="invoiceSection">
+              <div className="invoiceSectionHeader">
+                <div>
+                  <h2>Factuurhistorie</h2>
+                  <p>Vastgelegde platformfacturen uit de productie database.</p>
+                </div>
+              </div>
+              {invoices.length === 0 ? (
+                <EmptyPanel>Er zijn nog geen platformfacturen vastgelegd.</EmptyPanel>
+              ) : (
+                <>
+                  <div className="invoiceHistoryCards">
+                    {invoices.map((invoice) => <InvoiceHistoryCard invoice={invoice} key={invoice.id} />)}
+                  </div>
+                  <div className="invoiceHistoryTableDesktop">
+                    <div className="invoiceTableHeader">
+                      <span>Periode</span><span>Fees · BTW</span><span>Totaal</span><span>Status</span><span>Document</span>
+                    </div>
+                    {invoices.map((invoice) => (
+                      <div className="invoiceTableRow" key={invoice.id}>
+                        <strong>{formatInvoicePeriod(invoice)}</strong>
+                        <span>{cents(invoice.platform_fee_ex_vat)} · {cents(invoice.vat_amount)}</span>
+                        <span>{cents(invoice.total_inc_vat)}</span>
+                        <span>{formatInvoiceStatus(invoice.status)}</span>
+                        <span>{invoice.pdf_url ? "PDF beschikbaar" : "Geen PDF"}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+
+            <section className="invoiceSection">
+              <div className="invoiceSectionHeader">
+                <div>
+                  <h2>Transactiedetails</h2>
+                  <p>Alle betalingen in de geselecteerde periode, rechtstreeks uit de Mollie-admin endpoint.</p>
+                </div>
+                {allPayments.length > 6 ? (
+                  <button type="button" className="secondary" onClick={() => setShowAllTransactions((value) => !value)}>
+                    {showAllTransactions ? "Toon minder" : `Toon alle ${allPayments.length}`}
+                  </button>
+                ) : null}
+              </div>
+
+              {allPayments.length === 0 ? (
+                <EmptyPanel>Geen Mollie-betalingen in deze periode.</EmptyPanel>
+              ) : (
+                <>
+                  <div className="invoiceTransactionCards">
+                    {visiblePayments.map((payment) => (
+                      <InvoiceTransactionCard
+                        payment={payment}
+                        expanded={expandedPaymentId === payment.id}
+                        onToggle={() => setExpandedPaymentId((current) => current === payment.id ? null : payment.id)}
+                        key={payment.id}
+                      />
+                    ))}
+                  </div>
+                  <div className="invoiceTransactionTableDesktop">
+                    <div className="invoiceTableHeader">
+                      <span>Klant</span><span>Datum</span><span>Dienst</span><span>Bedrag</span><span>Fee</span><span>Status</span>
+                    </div>
+                    {visiblePayments.map((payment) => (
+                      <div className="invoiceTableRow" key={payment.id}>
+                        <strong className="truncateSafe">{payment.customer_name || payment.customer_email || "-"}</strong>
+                        <span>{formatLocal(payment.paid_at ?? payment.created_at)}</span>
+                        <span className="truncateSafe">{payment.service_name || "-"}</span>
+                        <span>{cents(payment.amount_cents ?? 0)}</span>
+                        <span>{payment.payment_mode === "live" && payment.status === "paid" ? cents(payment.platform_fee_cents ?? 0) : cents(0)}</span>
+                        <span>{payment.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+    </PagePanel>
+  );
+}
+
+function InvoiceSkeleton() {
+  return (
+    <div className="invoicePage">
+      <div className="invoiceTopGrid">
+        <div className="invoiceHeroCard skeletonCard">
+          <div className="skeletonLine short" />
+          <div className="skeletonLine title" />
+          <div className="skeletonLine amount" />
+          <div className="invoiceMetricStrip">
+            <div className="skeletonLine" />
+            <div className="skeletonLine" />
+            <div className="skeletonLine" />
+          </div>
+        </div>
+        <div className="invoiceSideStack">
+          <div className="invoiceBreakdownCard skeletonCard"><div className="skeletonLine title" /><div className="skeletonLine" /><div className="skeletonLine" /></div>
+          <div className="invoiceDocumentCard skeletonCard"><div className="skeletonLine title" /><div className="skeletonLine" /></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InvoiceHistoryCard({ invoice }: { invoice: PlatformInvoice }) {
+  return (
+    <article className="invoiceHistoryCard">
+      <div>
+        <span>{formatInvoicePeriod(invoice)}</span>
+        <strong>{cents(invoice.total_inc_vat)}</strong>
+      </div>
+      <dl>
+        <div><dt>Fees · BTW</dt><dd>{cents(invoice.platform_fee_ex_vat)} · {cents(invoice.vat_amount)}</dd></div>
+        <div><dt>Status</dt><dd>{formatInvoiceStatus(invoice.status)}</dd></div>
+        <div><dt>Document</dt><dd>{invoice.pdf_url ? "PDF beschikbaar" : "Geen PDF"}</dd></div>
+      </dl>
+    </article>
+  );
+}
+
+function InvoiceTransactionCard({ payment, expanded, onToggle }: { payment: MollieAdminPayment; expanded: boolean; onToggle: () => void }) {
+  const fee = payment.payment_mode === "live" && payment.status === "paid" ? payment.platform_fee_cents ?? 0 : 0;
+  return (
+    <article className="invoiceTransactionCard">
+      <button type="button" onClick={onToggle}>
+        <span>
+          <strong>{payment.customer_name || payment.customer_email || "-"}</strong>
+          <small>{formatLocal(payment.paid_at ?? payment.created_at)} · {payment.service_name || "-"}</small>
+        </span>
+        <span>
+          <strong>{cents(payment.amount_cents ?? 0)}</strong>
+          <small>{payment.status}</small>
+        </span>
+        {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+      </button>
+      {expanded ? (
+        <dl>
+          <div><dt>Application fee</dt><dd>{cents(fee)}</dd></div>
+          <div><dt>Betaling ID</dt><dd>{payment.mollie_payment_id || "-"}</dd></div>
+          <div><dt>Modus</dt><dd>{payment.payment_mode === "live" ? "Live" : "Test"}</dd></div>
+          <div><dt>Betaaltijd</dt><dd>{payment.paid_at ? formatLocal(payment.paid_at) : "-"}</dd></div>
+          <div><dt>E-mail</dt><dd>{payment.customer_email || "-"}</dd></div>
+        </dl>
+      ) : null}
+    </article>
+  );
+}
+
+function formatInvoiceStatus(status: string) {
+  const labels: Record<string, string> = {
+    in_progress: "In opbouw",
+    open: "Open",
+  };
+  return labels[status] ?? status;
+}
+
+function formatInvoicePeriod(invoice: PlatformInvoice) {
+  const start = new Date(`${invoice.period_start}T00:00:00`);
+  const formatter = new Intl.DateTimeFormat("nl-NL", { month: "long", year: "numeric" });
+  return Number.isNaN(start.getTime()) ? `${invoice.period_start} - ${invoice.period_end}` : formatter.format(start);
+}
+
 function AdminWebshop() {
   const [tab, setTab] = React.useState<"products" | "orders">("products");
   const productsCacheKey = "webshop:products";
@@ -1301,6 +2505,8 @@ function AdminWebshop() {
   const [orders, setOrders] = React.useState<any[]>(() => cachedOrders?.data ?? []);
   const [form, setForm] = React.useState<any>({ name: "", description: "", price_cents: 0, stock: 0, stock_adjustment: 0, is_active: true, category: "general", image_paths: [] });
   const [message, setMessage] = React.useState("");
+  const [productSearch, setProductSearch] = React.useState("");
+  const [productStatus, setProductStatus] = React.useState("all");
   const [loadingProducts, setLoadingProducts] = React.useState(false);
   const [loadingOrders, setLoadingOrders] = React.useState(false);
   const [lastLoadedAt, setLastLoadedAt] = React.useState(Math.max(cachedProducts?.fetchedAt ?? 0, cachedOrders?.fetchedAt ?? 0));
@@ -1364,45 +2570,87 @@ function AdminWebshop() {
   }
 
   const imagePath = form.image_paths?.[0] ?? "";
+  const tabOptions = [
+    { value: "products", label: "Producten", count: products.length },
+    { value: "orders", label: "Bestellingen", count: orders.length },
+  ];
+  const productStatusOptions = [
+    { value: "all", label: `Alle producten (${products.length})` },
+    { value: "active", label: "Actief" },
+    { value: "inactive", label: "Inactief" },
+    { value: "low", label: "Lage voorraad" },
+    { value: "out", label: "Uitverkocht" },
+  ];
+  const filteredProducts = products.filter((product) => {
+    const text = `${product.name} ${product.description ?? ""} ${product.category}`.toLowerCase();
+    if (productSearch && !text.includes(productSearch.trim().toLowerCase())) return false;
+    if (productStatus === "active" && product.is_active === false) return false;
+    if (productStatus === "inactive" && product.is_active !== false) return false;
+    if (productStatus === "low" && !(product.stock > 0 && product.stock < 5)) return false;
+    if (productStatus === "out" && product.stock > 0) return false;
+    return true;
+  });
 
   return (
-    <PagePanel title="Webshop" subtitle={`Producten, voorraad en afhaalorders${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} actions={<><FilterChips chips={[{ value: "products", label: "Producten", count: products.length }, { value: "orders", label: "Bestellingen", count: orders.length }]} value={tab} onChange={(next) => setTab(next as "products" | "orders")} className="adminChips" /><RefreshButton loading={loadingProducts || loadingOrders} onClick={() => void Promise.all([loadProducts(true), loadOrders(true)])} /></>}>
+    <PagePanel title="Webshop" subtitle={`Producten, voorraad en afhaalorders${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`} mobileActionBar actions={<><MobileSelectFilter label="Weergave" value={tab} options={tabOptions} onChange={(next) => setTab(next as "products" | "orders")} className="mobileOnlyControl" /><FilterChips chips={tabOptions} value={tab} onChange={(next) => setTab(next as "products" | "orders")} className="adminChips desktopActionOnly" /><RefreshButton loading={loadingProducts || loadingOrders} onClick={() => void Promise.all([loadProducts(true), loadOrders(true)])} /></>}>
       {message && <div className="notice">{message}</div>}
       {tab === "products" ? (
-        <>
-          <div className="formGrid">
-            <input placeholder="Naam" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
-            <input placeholder="Prijs centen" type="number" value={form.price_cents} onChange={(event) => setForm({ ...form, price_cents: Number(event.target.value) })} />
-            <input placeholder="Voorraad" type="number" value={form.stock} onChange={(event) => setForm({ ...form, stock: Number(event.target.value) })} />
-            <input placeholder="Afbeelding URL of storage-pad" value={imagePath} onChange={(event) => setForm({ ...form, image_paths: event.target.value ? [event.target.value] : [] })} />
+        <div className="webshopProductsLayout">
+          <div className="webshopProductList">
+            <div className="actions webshopFilters">
+              <div className="relative bookingSearchControl">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input className="pl-10" placeholder="Zoek product of categorie" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} />
+              </div>
+              <MobileSelectFilter label="Status" value={productStatus} options={productStatusOptions} onChange={setProductStatus} className="mobileOnlyControl" />
+              <FilterChips chips={productStatusOptions} value={productStatus} onChange={setProductStatus} className="adminChips desktopActionOnly" />
+              <button className="primary newProductButton" onClick={() => setForm({ name: "", description: "", price_cents: 0, stock: 0, stock_adjustment: 0, is_active: true, category: "general", image_paths: [] })}><Plus className="h-4 w-4" /> Nieuw product</button>
+            </div>
+            <div className="table">
+              {filteredProducts.length === 0 ? <EmptyPanel>Geen producten gevonden.</EmptyPanel> : filteredProducts.map((product) => (
+                <button className="tableRow lovableDataRow productAdminRow" key={product.id} onClick={() => setForm({ ...product, stock_adjustment: 0 })}>
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="h-12 w-12 shrink-0 rounded-xl bg-muted grid place-items-center"><ImageIcon className="h-5 w-5 text-muted-foreground" /></span>
+                    <span className="min-w-0">
+                      <strong className="block truncateSafe">{product.name}</strong>
+                      <small className="block truncateSafe text-muted-foreground">{product.description || product.category}</small>
+                    </span>
+                  </span>
+                  <span>{cents(product.price_cents)}</span>
+                  <span><Package className="inline h-3.5 w-3.5" /> Stock {product.stock}</span>
+                  <span className="truncateSafe">{product.category}</span>
+                  <StatusPill status={product.is_active ? "confirmed" : "cancelled"} />
+                  <Pencil className="h-4 w-4 text-muted-foreground" />
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="actions">
-            <input placeholder="Stock +/-" type="number" value={form.stock_adjustment} onChange={(event) => setForm({ ...form, stock_adjustment: Number(event.target.value) })} />
-            <select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
-              <option value="general">Algemeen</option>
-              <option value="sealed_cosmetics">Verzegelde cosmetica</option>
-            </select>
-            <label><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /> Actief</label>
-            <button className="primary" onClick={() => void saveProduct()}>Product opslaan</button>
-          </div>
-          <div className="table">
-            {products.length === 0 ? <EmptyPanel>Geen producten gevonden.</EmptyPanel> : products.map((product) => (
-              <button className="tableRow lovableDataRow" key={product.id} onClick={() => setForm({ ...product, stock_adjustment: 0 })}>
-                <span>{product.name}</span>
-                <span>{cents(product.price_cents)}</span>
-                <span>Stock {product.stock}</span>
-                <span>{product.category}</span>
-                <StatusPill status={product.is_active ? "confirmed" : "cancelled"} />
-              </button>
-            ))}
-          </div>
-        </>
+          <aside className="webshopEditorPanel">
+            <h2>{form.id ? "Product bewerken" : "Nieuw product"}</h2>
+            <p>Wijzigingen worden opgeslagen via de bestaande production product-handler.</p>
+            <div className="formGrid">
+              <input placeholder="Naam" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+              <input placeholder="Prijs centen" type="number" value={form.price_cents} onChange={(event) => setForm({ ...form, price_cents: Number(event.target.value) })} />
+              <input placeholder="Voorraad" type="number" value={form.stock} onChange={(event) => setForm({ ...form, stock: Number(event.target.value) })} />
+              <input placeholder="Afbeelding URL of storage-pad" value={imagePath} onChange={(event) => setForm({ ...form, image_paths: event.target.value ? [event.target.value] : [] })} />
+            </div>
+            <div className="actions">
+              <input placeholder="Stock +/-" type="number" value={form.stock_adjustment} onChange={(event) => setForm({ ...form, stock_adjustment: Number(event.target.value) })} />
+              <select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
+                <option value="general">Algemeen</option>
+                <option value="sealed_cosmetics">Verzegelde cosmetica</option>
+              </select>
+              <label><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /> Actief</label>
+              <button className="primary" onClick={() => void saveProduct()}>Product opslaan</button>
+            </div>
+          </aside>
+        </div>
       ) : (
         <div className="table">
           {orders.length === 0 ? <EmptyPanel>Geen bestellingen gevonden.</EmptyPanel> : orders.map((order) => (
-            <div className="tableRow lovableDataRow" key={order.id}>
-              <span>{order.email}</span>
-              <span>{order.items_summary}</span>
+            <div className="tableRow lovableDataRow orderAdminRow" key={order.id}>
+              <span className="truncateSafe">{order.email}</span>
+              <span className="truncateSafe">{order.items_summary}</span>
               <span>{cents(order.total_cents)}</span>
               <StatusPill status={order.status} />
               <div className="actions">
@@ -1426,8 +2674,15 @@ function Stars({ value }: { value: number }) {
   );
 }
 
-function formatLocal(value: string) {
-  return new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+function formatLocal(value?: string | null) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("nl-NL", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: ADMIN_TIME_ZONE,
+  }).format(date);
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(<App />);

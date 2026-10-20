@@ -1,4 +1,4 @@
-import { NAV_ITEMS } from "@/lib/nav";
+import { isNavActive, NAV_ITEMS } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { Scissors, LogOut } from "lucide-react";
 
@@ -22,7 +22,7 @@ export function FullSidebar({ path, onNavigate, onLogout }: SidebarProps) {
       </div>
       <nav className="flex-1 overflow-y-auto p-3 space-y-0.5">
         {NAV_ITEMS.map((item) => {
-          const active = path === item.to || path.startsWith(item.to + "/");
+          const active = isNavActive(path, item);
           const Icon = item.icon;
           return (
             <button
@@ -74,7 +74,7 @@ export function SideRail({ path, onNavigate }: Omit<SidebarProps, "onLogout">) {
       </div>
       <nav className="flex-1 overflow-y-auto py-3 space-y-1 px-2">
         {NAV_ITEMS.map((item) => {
-          const active = path === item.to || path.startsWith(item.to + "/");
+          const active = isNavActive(path, item);
           const Icon = item.icon;
           return (
             <button

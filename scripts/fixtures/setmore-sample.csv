@@ -1,0 +1,3 @@
+Booking ID,Customer Name,Customer Email,Customer Phone,Service,Staff,Starts At,Ends At,Status,Notes
+SM-1001,Test Klant,test@example.com,+31612345678,Knippen,RW,2026-09-01T09:00:00+02:00,2026-09-01T09:30:00+02:00,Booked,Sample dry-run row
+SM-1002,Test Klant,test@example.com,+31612345678,Knippen,RW,2026-09-08T10:00:00+02:00,2026-09-08T10:30:00+02:00,Cancelled,Sample cancelled row

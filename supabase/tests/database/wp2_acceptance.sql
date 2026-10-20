@@ -1,6 +1,6 @@
 begin;
 
-select plan(25);
+select plan(27);
 
 insert into auth.users
   (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -50,6 +50,8 @@ select lives_ok($$ select public.wp2_finalize_cancel('32000000-0000-0000-0000-00
 select is((select status from public.bookings where id = '32000000-0000-0000-0000-000000000001'), 'cancelled', 'credit cancel sets booking cancelled');
 select is((select remaining_cents from public.credits where source_booking_id = '32000000-0000-0000-0000-000000000001'), 1000, 'credit cancel creates usable credit');
 select is((select status from public.payments where booking_id = '32000000-0000-0000-0000-000000000001'), 'refunded', 'credit cancel records payment refund');
+select lives_ok($$ select public.wp2_finalize_cancel('32000000-0000-0000-0000-000000000001', 'credit', true) $$, 'second credit cancel finalize is idempotent');
+select is((select count(*)::int from public.credits where source_booking_id = '32000000-0000-0000-0000-000000000001'), 1, 'second credit cancel creates no duplicate credit');
 
 select lives_ok($$ select public.wp2_finalize_cancel('32000000-0000-0000-0000-000000000002', 'refund', true) $$, 'cancel >24h refund finalizes');
 select is((select count(*)::int from public.credits where source_booking_id = '32000000-0000-0000-0000-000000000002'), 0, 'refund cancel creates no credit');
