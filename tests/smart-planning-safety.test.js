@@ -18,6 +18,7 @@ test("booking horizon is enforced at the public edge boundary", () => {
   assert.match(migration, /rwcutzz_booking_horizon_days/);
   assert.match(slots, /rwcutzz_public_date_in_horizon/);
   assert.match(slots, /OUTSIDE_BOOKING_HORIZON/);
+  assert.match(migration, /rwcutzz_online_booking_horizon/);
 });
 
 test("cancellation requires a short-lived confirmation and idempotency key", () => {
@@ -26,6 +27,7 @@ test("cancellation requires a short-lived confirmation and idempotency key", () 
   assert.match(cancellation, /confirm_cancel/);
   assert.match(cancellation, /idempotency_key/);
   assert.match(cancellation, /CANCEL_CONFIRMATION_REQUIRED/);
+  assert.match(cancellation, /confirmedCancellation/);
 });
 
 test("AI planning access remains read-only", () => {

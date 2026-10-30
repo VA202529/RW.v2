@@ -1,3 +1,20 @@
+[api]
+# This worktree intentionally uses an isolated local Supabase port set.  Do
+# not collide with the separately running rootsnearby project.
+port = 55421
+
+[db]
+port = 55422
+
+[studio]
+port = 55423
+
+[inbucket]
+port = 55424
+
+[analytics]
+port = 55427
+
 [functions.mollie-webhook]
 verify_jwt = false
 

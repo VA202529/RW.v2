@@ -104,6 +104,20 @@ returns boolean language sql stable set search_path = public as $$
   select p_date between (now() at time zone public.rwcutzz_business_timezone())::date and ((now() at time zone public.rwcutzz_business_timezone())::date + public.rwcutzz_booking_horizon_days());
 $$;
 
+-- Defence in depth: a manipulated public hold/create request cannot insert an
+-- online booking outside the same horizon used by get-slots. Admin/manual
+-- bookings deliberately remain possible for operational recovery.
+create or replace function public.rwcutzz_enforce_online_booking_horizon()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.source = 'online' and not public.rwcutzz_public_date_in_horizon((new.starts_at at time zone public.rwcutzz_business_timezone())::date) then
+    raise exception using errcode='P0001', message='OUTSIDE_BOOKING_HORIZON';
+  end if;
+  return new;
+end; $$;
+drop trigger if exists rwcutzz_online_booking_horizon on public.bookings;
+create trigger rwcutzz_online_booking_horizon before insert or update of starts_at, source on public.bookings for each row execute function public.rwcutzz_enforce_online_booking_horizon();
+
 -- Preview has no writes. It gives a deterministic diff source for UI and AI.
 create or replace function public.rwcutzz_preview_availability_range(p_auth_user_id uuid, p_from date, p_to date)
 returns jsonb language plpgsql security definer set search_path = public as $$
