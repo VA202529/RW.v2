@@ -1,5 +1,21 @@
 # Planning 2.0 execution state
 
+## Audit continuation — 2026-11-19 (authoritative current status)
+
+`RWFLOW_READY_FOR_FRONTEND = NO`; `PRODUCTION_READY = NO`.
+The historical sections below describe earlier work and are not fresh database evidence.
+This audit did not connect to any database or deploy. Docker was unavailable.
+The November 19 additive migrations repair apply grants/null-token/replay ordering,
+child-table state fingerprints, preview date arithmetic/override parity, persisted
+weekday readback, closed-day materialization and post-write override verification.
+Legacy period upserts now require preview; other legacy writes still need workflow review.
+Existing-period priority previews and all real transaction/concurrency scenarios remain open.
+All 48 Edge entrypoints typecheck; the 56 Node tests and SQL parsing pass, with no DATABASE PASS.
+See `docs/RWFLOW_BACKEND_AUDIT.md`, `docs/RWFLOW_BACKEND_STATUS.md` and
+`docs/RWFLOW_FRONTEND_INTEGRATION.md`. Prepared isolated SQL/concurrency tests are in
+`supabase/tests/database/backend_stabilization_acceptance.sql` and
+`scripts/test-backend-concurrency.py`; they have not been executed.
+
 ## Current phase
 
 Frontend-chain wiring in progress; local database contract is applied.
