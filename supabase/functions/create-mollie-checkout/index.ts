@@ -67,17 +67,12 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { data: serviceAmount, error: serviceAmountError } = await supabase
-      .from("services")
-      .select("deposit_amount")
-      .eq("id", serviceId)
-      .eq("is_active", true)
-      .single();
-    if (serviceAmountError || !Number.isInteger(serviceAmount?.deposit_amount) || serviceAmount.deposit_amount <= 0) {
-      throw serviceAmountError ?? new Error("Invalid service deposit amount");
+    const depositAmountCents = data.amount_due_cents;
+    const applicationFeeCents = data.application_fee_cents;
+    if (!Number.isSafeInteger(depositAmountCents) || depositAmountCents <= 0 ||
+        !Number.isSafeInteger(applicationFeeCents) || applicationFeeCents < 0 || applicationFeeCents > depositAmountCents) {
+      throw new Error("Invalid prepared payment amount");
     }
-
-    const depositAmountCents = serviceAmount.deposit_amount;
     const siteUrl = (Deno.env.get("PUBLIC_SITE_URL") ?? "https://rwcutzz.com").replace(/\/$/, "");
     const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
     if (!supabaseUrl) throw new Error("Missing SUPABASE_URL");
@@ -90,10 +85,10 @@ Deno.serve(async (req) => {
       cancelUrl: `${siteUrl}/boeken/verlopen`,
       webhookUrl: `${supabaseUrl}/functions/v1/mollie-webhook`,
       method: "ideal",
-      applicationFee: {
-        amount: { currency: "EUR", value: "0.61" },
+      ...(applicationFeeCents > 0 ? { applicationFee: {
+        amount: { currency: "EUR", value: centsToMollieValue(applicationFeeCents) },
         description: "Van Appiah platform fee",
-      },
+      } } : {}),
       metadata: { booking_id: bookingId, service_id: serviceId, payment_mode: mode },
     };
     console.log("[5] creating mollie payment");
@@ -258,7 +253,7 @@ async function bookingDetails(supabase: ReturnType<typeof serviceClient>, bookin
     customer_email: customer.email,
     customer_name: customer.full_name,
     phone_e164: customer.phone_e164,
-    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : customer.notification_prefs?.whatsapp_opt_in),
+    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : (customer.notification_prefs as { whatsapp_opt_in?: boolean } | null)?.whatsapp_opt_in),
     service_name: service.name,
     starts_at: data.starts_at,
     ends_at: data.ends_at,

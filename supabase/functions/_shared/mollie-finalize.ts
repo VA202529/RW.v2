@@ -157,11 +157,11 @@ async function sendConfirmationIfNeeded(supabase: ReturnType<typeof serviceClien
     });
   }
 
-  if (emailResult.ok) {
+  if (emailResult.ok && !("skipped" in emailResult)) {
     await supabase.from("booking_management_token_delivery").delete().eq("booking_id", bookingId);
   }
 
-  if (!details.auth_user_id) {
+  if (!details.auth_user_id && details.customer_email) {
     const { data: shouldSendMagicLink } = await supabase.rpc("wp3_should_send_magic_link", {
       p_customer_id: details.customer_id,
     });
@@ -199,7 +199,7 @@ async function bookingDetails(supabase: ReturnType<typeof serviceClient>, bookin
     customer_email: customer.email,
     customer_name: customer.full_name,
     phone_e164: customer.phone_e164,
-    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : customer.notification_prefs?.whatsapp_opt_in),
+    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : (customer.notification_prefs as { whatsapp_opt_in?: boolean } | null)?.whatsapp_opt_in),
     auth_user_id: customer.auth_user_id,
     service_name: service.name,
     starts_at: data.starts_at,

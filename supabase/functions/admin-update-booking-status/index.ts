@@ -11,6 +11,9 @@ Deno.serve(async (req) => {
   if (!userId) return json({ code: "FORBIDDEN" }, 403, {}, req);
   try {
     let body = await req.json();
+    // Never trust a correlation id supplied by a browser as proof of consent.
+    // Only this request's consumed, actor-bound confirmation can authorize cancel.
+    let confirmedCancellation = false;
     const supabase = serviceClient();
     if (body.action === "preview_cancel") {
       const preview = await bookingCancellationPreview(supabase, userId, body.booking_id);
@@ -35,8 +38,9 @@ Deno.serve(async (req) => {
       if (!consumed) return json({ code: "CONFIRMATION_ALREADY_USED" }, 409, {}, req);
       const payload = confirmation.payload as { booking_id: string; refund_policy: "credit" | "refund" };
       body = { booking_id: payload.booking_id, new_status: "cancelled", refund_policy: payload.refund_policy, idempotency_key: body.idempotency_key, correlation_id: confirmation.correlation_id };
+      confirmedCancellation = true;
     }
-    if (body.new_status === "cancelled" && body.action !== "confirm_cancel" && !body.correlation_id) {
+    if (body.new_status === "cancelled" && !confirmedCancellation) {
       return json({ code: "CANCEL_CONFIRMATION_REQUIRED" }, 409, {}, req);
     }
     if (body.new_status === "cancelled" && body.refund_policy !== "none") {
@@ -48,10 +52,11 @@ Deno.serve(async (req) => {
       if (error) throw error;
       if (prepared.status !== 200) return json(prepared, prepared.status, {}, req);
       let refunded = false;
-      if (prepared.requires_refund) {
+      if (prepared.requires_refund && body.refund_policy === "refund") {
+        if (!prepared.payment_intent_id) return json({ code: "REFUND_PROVIDER_UNSUPPORTED" }, 409, {}, req);
         await stripeClient().refunds.create(
           { payment_intent: prepared.payment_intent_id, refund_application_fee: true },
-          { stripeAccount: connectedAccount() },
+          { stripeAccount: connectedAccount(), idempotencyKey: `booking-cancel-${body.booking_id}` },
         );
         refunded = true;
       }
@@ -61,6 +66,7 @@ Deno.serve(async (req) => {
         p_refunded: refunded,
       });
       if (finalError) throw finalError;
+      if (finalized?.status !== 200) return json(finalized ?? { code: "SERVER_ERROR" }, finalized?.status ?? 500, {}, req);
       await sendTransactionalEmailOnce({
         template: "booking_cancelled",
         to: finalized.customer_email,
@@ -180,7 +186,7 @@ async function bookingCancellationPreview(supabase: ReturnType<typeof serviceCli
       },
     },
     communication: {
-      cancellation_email: canCancel,
+      cancellation_email: canCancel && Boolean(customer?.email),
       whatsapp: false,
       sms: false,
       push: false,

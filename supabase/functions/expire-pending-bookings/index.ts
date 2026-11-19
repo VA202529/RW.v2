@@ -1,3 +1,4 @@
+import { requireInternal, requireServiceRole } from "../_shared/auth.ts";
 import { handleOptions, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { connectedAccount, stripeClient } from "../_shared/stripe.ts";
@@ -5,6 +6,7 @@ import { connectedAccount, stripeClient } from "../_shared/stripe.ts";
 Deno.serve(async (req) => {
   const options = handleOptions(req);
   if (options) return options;
+  if (!requireInternal(req) && !requireServiceRole(req)) return json({ code: "FORBIDDEN" }, 403, {}, req);
 
   try {
     const supabase = serviceClient();

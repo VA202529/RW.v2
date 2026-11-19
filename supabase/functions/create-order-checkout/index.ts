@@ -64,7 +64,7 @@ async function orderDetails(supabase: ReturnType<typeof serviceClient>, orderId:
   return {
     customer_name: customer.full_name,
     phone_e164: customer.phone_e164,
-    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : customer.notification_prefs?.whatsapp_opt_in),
+    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : (customer.notification_prefs as { whatsapp_opt_in?: boolean } | null)?.whatsapp_opt_in),
     items_summary: (items ?? []).map((item: any) => `${Array.isArray(item.products) ? item.products[0]?.name : item.products?.name} x${item.quantity}`).join(", "),
   };
 }

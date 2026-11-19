@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
       event.type === "checkout.session.completed" ||
       event.type === "checkout.session.async_payment_succeeded"
     ) {
-      const session = event.data.object as Record<string, unknown>;
+      const session = event.data.object as unknown as Record<string, unknown>;
       const bookingId = (session.metadata as Record<string, string> | undefined)?.booking_id;
       const orderId = (session.metadata as Record<string, string> | undefined)?.order_id;
       if (orderId) {
@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
               order_id: orderId,
               data: { ...details, cancel_token: cancelToken },
             });
-            if (!details.auth_user_id) {
+            if (!details.auth_user_id && details.customer_email) {
               const { data: shouldSendMagicLink } = await supabase.rpc("wp3_should_send_magic_link", { p_customer_id: details.customer_id });
               if (shouldSendMagicLink) {
                 const { data: link } = await supabase.auth.admin.generateLink({
@@ -141,7 +141,7 @@ Deno.serve(async (req) => {
               data: { ...details, cancel_token: cancelToken },
             });
             await sendAdminBookingNotificationOnce(details);
-            if (!details.auth_user_id) {
+            if (!details.auth_user_id && details.customer_email) {
               const { data: shouldSendMagicLink } = await supabase.rpc("wp3_should_send_magic_link", {
                 p_customer_id: details.customer_id,
               });
@@ -172,7 +172,7 @@ Deno.serve(async (req) => {
       event.type === "checkout.session.async_payment_failed" ||
       event.type === "payment_intent.payment_failed"
     ) {
-      const object = event.data.object as Record<string, unknown>;
+      const object = event.data.object as unknown as Record<string, unknown>;
       const bookingId = (object.metadata as Record<string, string> | undefined)?.booking_id;
       const orderId = (object.metadata as Record<string, string> | undefined)?.order_id;
       if (orderId) {
@@ -207,7 +207,7 @@ async function bookingDetails(supabase: ReturnType<typeof serviceClient>, bookin
     customer_email: customer.email,
     customer_name: customer.full_name,
     phone_e164: customer.phone_e164,
-    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : customer.notification_prefs?.whatsapp_opt_in),
+    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : (customer.notification_prefs as { whatsapp_opt_in?: boolean } | null)?.whatsapp_opt_in),
     auth_user_id: customer.auth_user_id,
     service_name: service.name,
     starts_at: data.starts_at,
@@ -238,7 +238,7 @@ async function orderDetails(supabase: ReturnType<typeof serviceClient>, orderId:
     customer_email: customer.email,
     customer_name: customer.full_name,
     phone_e164: customer.phone_e164,
-    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : customer.notification_prefs?.whatsapp_opt_in),
+    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : (customer.notification_prefs as { whatsapp_opt_in?: boolean } | null)?.whatsapp_opt_in),
     auth_user_id: customer.auth_user_id,
     items: (items ?? []).map((item: any) => ({
       quantity: item.quantity,

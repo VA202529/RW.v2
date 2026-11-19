@@ -1,0 +1,6 @@
+{
+  "compilerOptions": {
+    "jsx": "react",
+    "types": ["npm:@types/react@18.3.18"]
+  }
+}

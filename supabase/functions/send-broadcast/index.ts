@@ -1,3 +1,4 @@
+import React from "npm:react@18.3.1";
 import { Resend } from "npm:resend@4.1.2";
 import { render } from "npm:@react-email/render@1.0.5";
 import { requireAdmin } from "../_shared/auth.ts";
@@ -46,14 +47,14 @@ Deno.serve(async (req) => {
     const from = Deno.env.get("RESEND_FROM_EMAIL");
     const key = Deno.env.get("RESEND_API_KEY");
     if (!from || !key) return json({ code: "MISSING_EMAIL_CONFIG" }, 500, {}, req);
-    const html = await render(rendered.html);
+    const html = await render(React.createElement(React.Fragment, null, rendered.html));
     const resend = new Resend(key);
     const { data, error: sendError } = recipients.length
       ? await resend.batch.send(recipients.map((r: any) => ({ from, to: [r.email], subject: rendered.subject, html, text: rendered.text })))
-      : { data: [], error: null };
+      : { data: { data: [] }, error: null };
     const results = recipients.map((r: any, index: number) => ({
       customer_id: r.customer_id,
-      provider_message_id: data?.[index]?.id ?? null,
+      provider_message_id: data?.data[index]?.id ?? null,
       status: sendError ? "failed" : "sent",
     }));
     await supabase.rpc("wp3_log_broadcast", { p_auth_user_id: userId, p_template: "announcement", p_results: results });

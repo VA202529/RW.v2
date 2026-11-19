@@ -51,14 +51,14 @@ Deno.serve(async (req) => {
     }
 
     try {
-      await sendTransactionalEmail({
+      const emailResult = await sendTransactionalEmail({
         template: "booking_rescheduled",
         to: data.customer_email,
         customer_id: data.customer_id,
         booking_id: data.new_booking_id,
         data,
       });
-      notification.email = "sent";
+      notification.email = emailResult.ok ? ("skipped" in emailResult ? "skipped" : "sent") : "failed";
     } catch (notifyError) {
       console.error("admin-reschedule email", notifyError);
       notification.email = "failed";
@@ -82,6 +82,6 @@ async function bookingDetails(supabase: ReturnType<typeof serviceClient>, bookin
   return {
     customer_name: customer.full_name,
     phone_e164: customer.phone_e164,
-    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : customer.notification_prefs?.whatsapp_opt_in),
+    whatsapp_opt_in: Boolean(Array.isArray(customer.notification_prefs) ? customer.notification_prefs[0]?.whatsapp_opt_in : (customer.notification_prefs as { whatsapp_opt_in?: boolean } | null)?.whatsapp_opt_in),
   };
 }

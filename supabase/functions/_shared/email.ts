@@ -39,12 +39,13 @@ const templates: Record<string, (data: Record<string, any>) => any> = {
 
 export async function sendTransactionalEmail(input: {
   template: string;
-  to: string;
+  to: string | null;
   data?: Record<string, any>;
   customer_id?: string;
   booking_id?: string;
   order_id?: string;
 }) {
+  if (!input.to?.trim()) return { ok: true, skipped: true, reason: "no_recipient" };
   const supabase = serviceClient();
   const apiKey = Deno.env.get("RESEND_API_KEY");
   const from = Deno.env.get("RESEND_FROM_EMAIL");
@@ -91,13 +92,14 @@ export async function sendTransactionalEmail(input: {
 
 export async function sendTransactionalEmailOnce(input: {
   template: string;
-  to: string;
+  to: string | null;
   data?: Record<string, any>;
   customer_id?: string;
   booking_id?: string;
   order_id?: string;
 }) {
   const supabase = serviceClient();
+  if (!input.to?.trim()) return { ok: true, skipped: true, reason: "no_recipient" };
   let query = supabase
     .from("message_log")
     .select("id")
