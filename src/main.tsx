@@ -1469,6 +1469,7 @@ function AdminAvailability() {
   const [override, setOverride] = React.useState({ date: isoDate(), is_closed: false, opens_at: "", closes_at: "", max_bookings: "", note: "" });
   const [range, setRange] = React.useState({ date_from: isoDate(), date_to: addDaysToDateKey(isoDate(), 60) });
   const [conflicts, setConflicts] = React.useState<any[]>([]);
+  const [yearSummary, setYearSummary] = React.useState<Array<{ year: number; closed: number; mondaysClosed: number; total: number }>>([]);
   const [scheduleMessage, setScheduleMessage] = React.useState("");
   const [blockMessage, setBlockMessage] = React.useState("");
   const [loading, setLoading] = React.useState(false);
@@ -1491,6 +1492,7 @@ function AdminAvailability() {
       setLastLoadedAt(entry.fetchedAt);
     }
     void load(false);
+    void loadYearSummary();
   }, []);
 
   async function load(force = false) {
@@ -1512,6 +1514,26 @@ function AdminAvailability() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function loadYearSummary() {
+    const years = [2026, 2027];
+    const summary = await Promise.all(years.map(async (year) => {
+      const { data: result } = await supabase.functions.invoke("admin-manage-availability", {
+        body: { action: "preview_range", payload: { date_from: `${year}-01-01`, date_to: `${year}-12-31` } },
+      });
+      const days = Array.isArray(result?.days) ? result.days : [];
+      return {
+        year,
+        total: days.length,
+        closed: days.filter((day: any) => !Array.isArray(day.intervals) || day.intervals.length === 0).length,
+        mondaysClosed: days.filter((day: any) => {
+          const date = new Date(`${day.date}T12:00:00`);
+          return date.getDay() === 1 && (!Array.isArray(day.intervals) || day.intervals.length === 0);
+        }).length,
+      };
+    }));
+    setYearSummary(summary);
   }
 
   async function saveRule() {
@@ -1630,8 +1652,23 @@ function AdminAvailability() {
     <PagePanel
       title="Beschikbaarheid"
       subtitle={`Beheer weekrooster, dag-overrides, maximale boekingen per dag en blokkades${lastLoadedAt ? ` · laatst bijgewerkt ${new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(lastLoadedAt)}` : ""}.`}
-      actions={<RefreshButton loading={loading} onClick={() => void load(true)} />}
+      actions={<RefreshButton loading={loading} onClick={() => { void load(true); void loadYearSummary(); }} />}
     >
+      <section className="availabilitySection">
+        <h2>Jaarblokkades</h2>
+        <p className="text-muted-foreground">Deze controle gebruikt dezelfde backend-resolver als de klantboeking. Een gesloten dag heeft geen boekbare intervallen; bestaande afspraken worden niet automatisch geannuleerd.</p>
+        <div className="availabilityRuleGrid">
+          {yearSummary.length === 0 ? (
+            <EmptyPanel>Jaaroverzicht laden…</EmptyPanel>
+          ) : yearSummary.map((summary) => (
+            <div className="availabilityDayCard" key={summary.year}>
+              <div className="availabilityDayHeader"><span className="availabilityDayName">{summary.year}</span><StatusPill status={summary.closed === summary.total ? "cancelled" : "confirmed"} /></div>
+              <strong>{summary.closed}/{summary.total} dagen gesloten</strong>
+              <span className="text-muted-foreground">Maandagen gesloten: {summary.mondaysClosed}</span>
+            </div>
+          ))}
+        </div>
+      </section>
       <section className="availabilitySection">
       <h2>Weekrooster</h2>
       <p className="text-muted-foreground">Voeg meerdere werkblokken per dag toe, bijvoorbeeld ochtend, middag en avond. Dag-overrides vervangen deze blokken alleen voor die specifieke datum.</p>
