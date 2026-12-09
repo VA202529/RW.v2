@@ -1,4 +1,5 @@
 """Replay the M00 Git candidate and test it in a disposable Supabase Postgres."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -29,7 +30,7 @@ def sql(*args, user="postgres", data=None, check=True):
     )
 
 
-def main(output):
+def main(output, booking_start_patch):
     run(
         "docker", "run", "--pull=never", "-d", "--network", "none", "--name", NAME,
         "-e", "POSTGRES_PASSWORD=" + secrets.token_hex(24), "-e", "POSTGRES_DB=" + DB,
@@ -73,8 +74,19 @@ def main(output):
             migrations.append({"path": path, "sha256": hashlib.sha256(data).hexdigest()})
         print(f"{len(migrations)} migrations applied", flush=True)
 
+        patch = None
+        if booking_start_patch:
+            path = ROOT / "supabase/migrations/20261209000000_reject_nonfuture_online_starts.sql"
+            data = path.read_bytes()
+            sql("--single-transaction", "-f", "-", data=data)
+            patch = {"path": path.relative_to(ROOT).as_posix(), "sha256": hashlib.sha256(data).hexdigest()}
+
         suites = []
-        for path in sorted((ROOT / "supabase/tests/database").glob("*_acceptance.sql")):
+        test_dir = ROOT / "supabase/tests/database"
+        paths = sorted(test_dir.glob("*_acceptance.sql"))
+        if booking_start_patch:
+            paths.append(test_dir / "booking_start_regression.sql")
+        for path in paths:
             result = sql("-Atf", "-", data=path.read_bytes(), check=False)
             lines = result.stdout.decode("utf-8", "replace").splitlines()
             failed = [line for line in lines if re.match(r"^(not ok\b|# Looks like)", line)]
@@ -92,7 +104,7 @@ def main(output):
             suites.append(row)
             print(json.dumps(row), flush=True)
         output.write_text(json.dumps({
-            "candidate": REF, "image": IMAGE, "migrations": migrations, "suites": suites,
+            "candidate": REF, "image": IMAGE, "migrations": migrations, "patch": patch, "suites": suites,
         }, indent=2) + "\n", encoding="utf-8")
         return 0 if all(row["passed"] for row in suites) else 1
     finally:
@@ -100,9 +112,12 @@ def main(output):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--booking-start-patch", action="store_true")
+    args = parser.parse_args()
     try:
-        sys.exit(main(Path(sys.argv[1])))
+        sys.exit(main(args.output, args.booking_start_patch))
     except subprocess.CalledProcessError as error:
         print(error.stderr.decode("utf-8", "replace"), file=sys.stderr)
         sys.exit(error.returncode)
-

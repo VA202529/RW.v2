@@ -39,6 +39,12 @@ Deno.serve(async (req) => {
     });
 
     if (error) throw error;
+    if (Array.isArray(data?.slots)) {
+      const now = Date.now();
+      data.slots = data.slots.filter(
+        (slot: string | { starts_at: string }) => Date.parse(typeof slot === "string" ? slot : slot.starts_at) > now,
+      );
+    }
     return noStoreJson(data, data?.status ?? 200, req);
   } catch (error) {
     console.error(error);

@@ -50,6 +50,10 @@ Deno.serve(async (req) => {
       p_ip: ip,
     });
     if (error) {
+      if (error.code === "P0001" &&
+        (error.message === "START_NOT_IN_FUTURE" || error.message === "OUTSIDE_BOOKING_HORIZON")) {
+        return json({ code: error.message }, 409, {}, req);
+      }
       console.error("RPC wp1_create_booking_hold failed:", error);
       return json({ code: "SERVER_ERROR" }, 500, {}, req);
     }
