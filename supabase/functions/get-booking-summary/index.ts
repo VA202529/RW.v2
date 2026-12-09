@@ -5,8 +5,14 @@ import { serviceClient } from "../_shared/supabase.ts";
 Deno.serve(async (req) => {
   const options = handleOptions(req);
   if (options) return options;
-  const { booking_id: bookingId, cancellation_token: cancellationToken, review_token: reviewToken } = await req.json();
-  if (!bookingId) return noStoreJson({ status: 400, code: "BOOKING_REQUIRED" }, 400, req);
+  const body = await req.json().catch(() => null);
+  const bookingId = body?.booking_id;
+  if (typeof bookingId !== "string" ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(bookingId)) {
+    return noStoreJson({ status: 400, code: "BOOKING_REQUIRED" }, 400, req);
+  }
+  const cancellationToken = typeof body.cancellation_token === "string" ? body.cancellation_token : undefined;
+  const reviewToken = typeof body.review_token === "string" ? body.review_token : undefined;
   try {
     const supabase = serviceClient();
     const userId = await authUserId(req);

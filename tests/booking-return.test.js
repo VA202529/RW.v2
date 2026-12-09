@@ -24,4 +24,3 @@ for (const [label, response, expected] of cases) {
     assert.equal(bookingReturnState(booking), expected);
   });
 }
-
