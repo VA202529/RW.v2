@@ -178,6 +178,11 @@ function Boeken() {
                     guest: g,
                     turnstile_token: t,
                   });
+                  try {
+                    sessionStorage.setItem("rwcutzz.booking." + res.booking_id, res.cancel_token);
+                  } catch {
+                    // The return page can still look up an authenticated customer.
+                  }
                   const dep = serviceDepositCents(selectedService);
                   dispatch({ type: "set_guest", g, t });
                   dispatch({
@@ -213,7 +218,7 @@ function Boeken() {
                   if (res.checkout_url) {
                     window.location.href = res.checkout_url;
                   } else {
-                    nav({ to: "/boeken/succes" });
+                    nav({ to: "/boeken/succes", search: { booking_id: state.booking_id } });
                   }
                 } catch (e) {
                   toast.error(dutchError(e));

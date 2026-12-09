@@ -1,15 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { getBookingSummary } from "@/lib/api/client";
+import { bookingReturnState } from "@/lib/booking-return";
 import { routeHead } from "@/seo/metadata";
 
 export const Route = createFileRoute("/boeken/succes")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    booking_id: typeof search.booking_id === "string" ? search.booking_id.toLowerCase() : undefined,
+  }),
   head: () =>
     routeHead({
-      title: "Afspraak bevestigd | RW CUTZZ",
-      description: "Je afspraak is bevestigd.",
+      title: "Afspraakstatus | RW CUTZZ",
+      description: "Bekijk de status van je afspraak.",
       path: "/boeken/succes",
       robots: "noindex, follow",
     }),
@@ -32,35 +38,6 @@ function isInstalled() {
     window.matchMedia("(display-mode: standalone)").matches ||
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true
   );
-}
-
-function downloadIcs() {
-  const start = new Date(Date.now() + 3 * 24 * 3600 * 1000);
-  const end = new Date(start.getTime() + 30 * 60 * 1000);
-  const fmt = (d: Date) =>
-    d
-      .toISOString()
-      .replace(/[-:]/g, "")
-      .replace(/\.\d{3}/, "");
-  const ics = `BEGIN:VCALENDAR
-VERSION:2.0
-PRODID:-//RW CUTZZ//NL
-BEGIN:VEVENT
-UID:${Date.now()}@rwcutzz
-DTSTAMP:${fmt(new Date())}
-DTSTART:${fmt(start)}
-DTEND:${fmt(end)}
-SUMMARY:Afspraak bij RW CUTZZ
-LOCATION:RW CUTZZ, Nederland
-END:VEVENT
-END:VCALENDAR`;
-  const blob = new Blob([ics], { type: "text/calendar" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "afspraak.ics";
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 function InstallPromptBanner() {
@@ -112,25 +89,62 @@ function InstallPromptBanner() {
 }
 
 function Success() {
+  const { booking_id: id } = Route.useSearch();
+  const valid = Boolean(id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id));
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["booking-return", id],
+    enabled: valid && typeof window !== "undefined",
+    retry: false,
+    gcTime: 0,
+    queryFn: async () => {
+      let token: string | undefined;
+      try {
+        token = sessionStorage.getItem("rwcutzz.booking." + id) ?? undefined;
+      } catch {
+        // Storage can be disabled. The endpoint still verifies the signed-in customer.
+      }
+      const result = await getBookingSummary({ booking_id: id!, cancellation_token: token });
+      if (result?.status !== 200 || result.booking_id !== id) {
+        throw new Error("Onbekende afspraakstatus");
+      }
+      return result;
+    },
+  });
+  const state = valid && !isError
+    ? isPending ? "checking" : bookingReturnState(data)
+    : "unknown";
+  const confirmed = state === "confirmed" || state === "confirmed-no-deposit";
+  const titles = {
+    checking: "Afspraak wordt gecontroleerd",
+    confirmed: "Afspraak bevestigd",
+    "confirmed-no-deposit": "Afspraak bevestigd zonder verplichte aanbetaling",
+    required: "Betaling vereist",
+    pending: "Betaling in afwachting",
+    failed: "Betaling niet gelukt",
+    canceled: "Betaling geannuleerd",
+    cancelled: "Afspraak geannuleerd",
+    expired: "Reservering verlopen",
+    paid: "Betaling ontvangen, afspraak wordt gecontroleerd",
+    unknown: "Afspraakstatus onbekend",
+  };
   return (
     <div className="min-h-screen bg-brand-bg flex flex-col">
       <SiteHeader />
       <section className="pt-32 pb-20 px-6">
         <div className="max-w-2xl mx-auto text-center">
-          <CheckCircle2 className="w-16 h-16 text-brand-accent mx-auto mb-4" />
-          <h1 className="font-display text-4xl md:text-5xl font-extrabold tracking-tighter mb-4">
-            Afspraak bevestigd!
+          {confirmed && <CheckCircle2 aria-hidden="true" className="w-16 h-16 text-brand-accent mx-auto mb-4" />}
+          <h1 aria-live="polite" className="font-display text-4xl md:text-5xl font-extrabold tracking-tighter mb-4">
+            {titles[state]}
           </h1>
           <p className="text-brand-muted mb-8">
-            Je ontvangt een bevestiging per e-mail. Tot binnenkort — Fresher Than Clean.
+            {confirmed ? "Bekijk je afspraakgegevens in je account." : "Controleer je afspraakstatus opnieuw als je betaling nog wordt verwerkt."}
           </p>
           <div className="flex flex-wrap gap-3 justify-center">
-            <button
-              onClick={downloadIcs}
-              className="bg-brand-accent text-white px-6 py-3 text-xs font-bold uppercase tracking-widest hover:glow-accent transition"
-            >
-              Download .ics
-            </button>
+            {valid && !confirmed && state !== "checking" && (
+              <button type="button" className="border border-brand-text/20 px-6 py-3" onClick={() => void refetch()}>
+                Controleer opnieuw
+              </button>
+            )}
             <Link
               to="/account"
               className="border border-brand-text/20 px-6 py-3 text-xs font-bold uppercase tracking-widest"

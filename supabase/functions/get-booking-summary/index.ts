@@ -12,7 +12,7 @@ Deno.serve(async (req) => {
     const userId = await authUserId(req);
     const { data: booking, error } = await supabase
       .from("bookings")
-      .select("id,customer_id,service_id,starts_at,ends_at,status,deposit_cents,cancel_token,customers(auth_user_id),services(id,name,price_cents,duration_minutes)")
+      .select("id,customer_id,service_id,starts_at,ends_at,status,expires_at,deposit_cents,cancel_token,customers(auth_user_id),services(id,name,price_cents,duration_minutes)")
       .eq("id", bookingId)
       .maybeSingle();
     if (error) throw error;
@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
       return noStoreJson({ status: 403, code: "FORBIDDEN" }, 403, req);
     }
 
-    const { data: payment } = await supabase
+    const { data: payment, error: paymentError } = await supabase
       .from("payments")
       .select("amount_cents,status,payment_provider,mollie_payment_id,stripe_payment_intent_id")
       .eq("booking_id", bookingId)
@@ -37,6 +37,29 @@ Deno.serve(async (req) => {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+
+    if (paymentError) throw paymentError;
+
+    const { data: attempt, error: attemptError } = await supabase
+      .from("payments")
+      .select("status,provider_status")
+      .eq("booking_id", bookingId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (attemptError) throw attemptError;
+
+    const holdExpired = booking.status === "pending_payment" &&
+      booking.expires_at && Date.parse(booking.expires_at) <= Date.now();
+    const checkoutState = payment?.status === "paid" ? "paid"
+      : payment ? "refunded"
+      : attempt?.provider_status === "canceled" ? "canceled"
+      : attempt?.provider_status === "expired" ? "expired"
+      : attempt?.status === "failed" ? "failed"
+      : holdExpired || booking.status === "superseded" ? "expired"
+      : attempt?.status === "pending" ? "pending"
+      : "required";
 
     const beforeDeadline = new Date(booking.starts_at).getTime() > Date.now() + 24 * 60 * 60 * 1000;
     const active = booking.status === "confirmed";
@@ -50,6 +73,7 @@ Deno.serve(async (req) => {
       starts_at: booking.starts_at,
       ends_at: booking.ends_at,
       booking_status: booking.status,
+      checkout_state: checkoutState,
       duration_minutes: Number(service?.duration_minutes ?? Math.round((new Date(booking.ends_at).getTime() - new Date(booking.starts_at).getTime()) / 60000)),
       deposit_cents: depositCents,
       remaining_cents: Math.max(priceCents - depositCents, 0),

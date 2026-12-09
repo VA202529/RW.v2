@@ -182,6 +182,10 @@ export async function getBookingSummary(args: {
   cancellation_token?: string;
   review_token?: string;
 }): Promise<ManageBookingSummary> {
+  if (import.meta.env.VITE_BOOKING_PREVIEW === "true" && !HAS_BACKEND) {
+    const { previewBookingSummary } = await import("./booking-return-preview");
+    return previewBookingSummary(args.booking_id);
+  }
   if (!HAS_BACKEND) {
     throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
