@@ -61,16 +61,19 @@ select lives_ok($$ select public.wp2_finalize_cancel('32000000-0000-0000-0000-00
 select is((select count(*)::int from public.credits where source_booking_id = '32000000-0000-0000-0000-000000000003'), 0, 'late cancel creates no credit');
 select is((select status from public.payments where booking_id = '32000000-0000-0000-0000-000000000003'), 'paid', 'late cancel does not mark refund');
 
+insert into public.day_overrides (override_date, is_closed, opens_at, closes_at)
+values ((now() at time zone 'Europe/Amsterdam')::date + 6, false, '09:00', '17:00');
+
 select is(
-  (public.wp2_reschedule_booking('32000000-0000-0000-0000-000000000004', now() + interval '100 hours', null, 'raw-reschedule') ->> 'status')::int,
+  (public.wp2_reschedule_booking('32000000-0000-0000-0000-000000000004', (((now() at time zone 'Europe/Amsterdam')::date + 6 + time '12:00') at time zone 'Europe/Amsterdam'), null, 'raw-reschedule') ->> 'status')::int,
   200,
   'reschedule >24h succeeds'
 );
 select is((select status from public.bookings where id = '32000000-0000-0000-0000-000000000004'), 'cancelled', 'reschedule cancels old booking');
-select is((select count(*)::int from public.bookings where starts_at > now() + interval '99 hours' and status = 'confirmed' and deposit_cents = 1000), 1, 'reschedule creates confirmed replacement with same deposit');
+select is((select count(*)::int from public.bookings where rescheduled_from_booking_id = '32000000-0000-0000-0000-000000000004' and status = 'confirmed' and deposit_cents = 1000), 1, 'reschedule creates confirmed replacement with same deposit');
 
 select is(
-  (public.wp2_reschedule_booking('32000000-0000-0000-0000-000000000005', (select starts_at from public.bookings where status = 'confirmed' and id <> '32000000-0000-0000-0000-000000000005' limit 1), null, 'raw-taken') ->> 'status')::int,
+  (public.wp2_reschedule_booking('32000000-0000-0000-0000-000000000005', (select starts_at from public.bookings where rescheduled_from_booking_id = '32000000-0000-0000-0000-000000000004'), null, 'raw-taken') ->> 'status')::int,
   409,
   'reschedule to taken slot returns 409'
 );
@@ -80,7 +83,7 @@ insert into public.reviews (booking_id, customer_id, rating, body)
 values ('32000000-0000-0000-0000-000000000004', '92000000-0000-0000-0000-000000000001', 5, 'Private name');
 
 select is((public.wp2_delete_account_prepare('00000000-0000-0000-0000-00000000d201') ->> 'status')::int, 200, 'delete account anonymizes customer');
-select like((select email::text from public.customers where id = '92000000-0000-0000-0000-000000000001'), 'deleted-%@deleted.invalid', 'delete account replaces email');
+select alike((select email::text from public.customers where id = '92000000-0000-0000-0000-000000000001'), 'deleted-%@deleted.invalid', 'delete account replaces email');
 select is((select body from public.reviews where booking_id = '32000000-0000-0000-0000-000000000004'), '[verwijderd]', 'delete account scrubs review body');
 select ok((select count(*) from public.bookings where customer_id = '92000000-0000-0000-0000-000000000001') > 0, 'bookings retain customer_id link');
 

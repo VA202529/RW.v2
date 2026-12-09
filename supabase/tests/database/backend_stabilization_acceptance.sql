@@ -1,4 +1,4 @@
--- NOT EXECUTED during the 2026-11-19 audit. Only for a verified disposable local DB.
+-- Run only against a verified disposable local DB.
 -- Require a dedicated database name and an explicit operator marker; rollback all fixtures.
 begin;
 do $$ begin

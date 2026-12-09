@@ -1,6 +1,6 @@
 begin;
 
-select plan(18);
+select plan(20);
 
 insert into public.services
   (id, name, price_cents, duration_minutes, buffer_minutes, deposit_type, deposit_value, is_active)
@@ -24,7 +24,7 @@ select is(public.wp1_deposit_cents(4000, 'fixed', 1250), 1250, 'fixed deposit us
 select is(
   (public.wp1_create_booking_hold(
     '11000000-0000-0000-0000-000000000001',
-    '2026-08-10 10:00+00',
+    (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:00') at time zone 'Europe/Amsterdam'),
     'Alice',
     'alice-wp1@example.com',
     '+31612345678',
@@ -40,7 +40,7 @@ select is(
 select is(
   (public.wp1_create_booking_hold(
     '11000000-0000-0000-0000-000000000001',
-    '2026-08-10 10:00+00',
+    (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:00') at time zone 'Europe/Amsterdam'),
     'Bob',
     'bob-wp1@example.com',
     '+31612345679',
@@ -55,12 +55,12 @@ select is(
 
 update public.bookings
 set expires_at = now() - interval '1 minute'
-where starts_at = '2026-08-10 10:00+00';
+where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:00') at time zone 'Europe/Amsterdam');
 
 select is(
   (public.wp1_create_booking_hold(
     '11000000-0000-0000-0000-000000000001',
-    '2026-08-10 10:00+00',
+    (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:00') at time zone 'Europe/Amsterdam'),
     'Bob',
     'bob-wp1@example.com',
     '+31612345679',
@@ -74,7 +74,7 @@ select is(
 );
 
 select is(
-  (select count(*)::int from public.bookings where starts_at = '2026-08-10 10:00+00' and status = 'superseded'),
+  (select count(*)::int from public.bookings where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:00') at time zone 'Europe/Amsterdam') and status = 'superseded'),
   1,
   'old expired hold is superseded'
 );
@@ -82,7 +82,7 @@ select is(
 select is(
   (public.wp1_create_booking_hold(
     '11000000-0000-0000-0000-000000000001',
-    '2026-08-10 11:00+00',
+    (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '11:00') at time zone 'Europe/Amsterdam'),
     'Rate One',
     'rate-wp1@example.com',
     null,
@@ -98,7 +98,7 @@ select is(
 select is(
   (public.wp1_create_booking_hold(
     '11000000-0000-0000-0000-000000000001',
-    '2026-08-10 12:00+00',
+    (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '12:00') at time zone 'Europe/Amsterdam'),
     'Rate Two',
     'rate-wp1@example.com',
     null,
@@ -114,7 +114,7 @@ select is(
 select is(
   (public.wp1_create_booking_hold(
     '11000000-0000-0000-0000-000000000001',
-    '2026-08-10 13:00+00',
+    (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '13:00') at time zone 'Europe/Amsterdam'),
     'Rate Three',
     'rate-wp1@example.com',
     null,
@@ -130,7 +130,7 @@ select is(
 select is(
   (public.wp1_create_booking_hold(
     '11000000-0000-0000-0000-000000000001',
-    '2026-08-10 14:00+00',
+    (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '14:00') at time zone 'Europe/Amsterdam'),
     'Rate Four',
     'rate-wp1@example.com',
     null,
@@ -146,10 +146,10 @@ select is(
 insert into public.credits (customer_id, amount_cents, remaining_cents, created_at)
 select customer_id, 400, 400, now() - interval '2 days'
 from public.bookings
-where starts_at = '2026-08-10 11:00+00';
+where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '11:00') at time zone 'Europe/Amsterdam');
 
 select is(
-  (public.wp1_prepare_checkout((select id from public.bookings where starts_at = '2026-08-10 11:00+00')) ->> 'amount_due_cents')::int,
+  (public.wp1_prepare_checkout((select id from public.bookings where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '11:00') at time zone 'Europe/Amsterdam'))) ->> 'amount_due_cents')::int,
   600,
   'partial credit reduces checkout amount'
 );
@@ -157,16 +157,16 @@ select is(
 insert into public.credits (customer_id, amount_cents, remaining_cents, created_at)
 select customer_id, 1000, 1000, now() - interval '1 day'
 from public.bookings
-where starts_at = '2026-08-10 12:00+00';
+where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '12:00') at time zone 'Europe/Amsterdam');
 
 select is(
-  (public.wp1_prepare_checkout((select id from public.bookings where starts_at = '2026-08-10 12:00+00')) ->> 'requires_stripe')::boolean,
+  (public.wp1_prepare_checkout((select id from public.bookings where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '12:00') at time zone 'Europe/Amsterdam'))) ->> 'requires_stripe')::boolean,
   false,
   'full credit confirms without Stripe'
 );
 
 select is(
-  (select status from public.bookings where starts_at = '2026-08-10 12:00+00'),
+  (select status from public.bookings where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '12:00') at time zone 'Europe/Amsterdam')),
   'confirmed',
   'full credit booking is confirmed'
 );
@@ -183,9 +183,12 @@ select is(
   'webhook replay is ignored'
 );
 
+update public.bookings set expires_at = now() - interval '1 minute'
+where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '13:00') at time zone 'Europe/Amsterdam');
+
 select lives_ok(
   $$ select public.wp1_process_checkout_completed(
-    (select id from public.bookings where starts_at = '2026-08-10 13:00+00'),
+    (select id from public.bookings where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '13:00') at time zone 'Europe/Amsterdam')),
     'cs_test_recover',
     'pi_test_recover'
   ) $$,
@@ -193,20 +196,30 @@ select lives_ok(
 );
 
 select is(
-  (select status from public.bookings where starts_at = '2026-08-10 13:00+00'),
+  (select status from public.bookings where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '13:00') at time zone 'Europe/Amsterdam')),
   'confirmed',
   'recovered booking is confirmed'
 );
 
+select is(
+  (public.wp1_create_booking_hold(
+    '11000000-0000-0000-0000-000000000001',
+    (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '14:00') at time zone 'Europe/Amsterdam'),
+    'Checkout Failure', 'failed-wp1@example.com', null, false, false, true, '203.0.113.13'
+  ) ->> 'status')::int,
+  201,
+  'failed checkout fixture has an actual pending hold'
+);
+
 select lives_ok(
   $$ select public.wp1_process_checkout_failed(
-    (select id from public.bookings where starts_at = '2026-08-10 14:00+00')
+    (select id from public.bookings where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '14:00') at time zone 'Europe/Amsterdam'))
   ) $$,
   'failed checkout supersedes pending booking'
 );
 
 select is(
-  (select status from public.bookings where starts_at = '2026-08-10 14:00+00'),
+  (select status from public.bookings where starts_at = (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '14:00') at time zone 'Europe/Amsterdam')),
   'superseded',
   'failed checkout booking is superseded'
 );

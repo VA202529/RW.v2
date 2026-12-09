@@ -28,12 +28,12 @@ values
 insert into public.bookings
   (id, customer_id, service_id, starts_at, ends_at, status, deposit_cents)
 values
-  ('30000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', '2026-08-01 10:00+00', '2026-08-01 10:30+00', 'confirmed', 1000),
-  ('30000000-0000-0000-0000-000000000002', '90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', '2026-08-01 11:00+00', '2026-08-01 11:30+00', 'completed', 1000),
-  ('30000000-0000-0000-0000-000000000003', '90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', '2026-08-01 12:00+00', '2026-08-01 12:30+00', 'completed', 1000),
-  ('30000000-0000-0000-0000-000000000004', '90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', '2026-08-01 13:00+00', '2026-08-01 13:30+00', 'cancelled', 1000),
-  ('30000000-0000-0000-0000-000000000005', '90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', '2026-08-01 14:00+00', '2026-08-01 14:30+00', 'superseded', 1000),
-  ('30000000-0000-0000-0000-000000000006', '90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', '2026-08-01 15:00+00', '2026-08-01 15:30+00', 'completed', 1000);
+  ('30000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:30') at time zone 'Europe/Amsterdam'), 'confirmed', 1000),
+  ('30000000-0000-0000-0000-000000000002', '90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '11:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '11:30') at time zone 'Europe/Amsterdam'), 'completed', 1000),
+  ('30000000-0000-0000-0000-000000000003', '90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '12:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '12:30') at time zone 'Europe/Amsterdam'), 'completed', 1000),
+  ('30000000-0000-0000-0000-000000000004', '90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '13:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '13:30') at time zone 'Europe/Amsterdam'), 'cancelled', 1000),
+  ('30000000-0000-0000-0000-000000000005', '90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '14:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '14:30') at time zone 'Europe/Amsterdam'), 'superseded', 1000),
+  ('30000000-0000-0000-0000-000000000006', '90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '15:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '15:30') at time zone 'Europe/Amsterdam'), 'completed', 1000);
 
 insert into public.orders
   (id, customer_id, status, total_cents, application_fee_cents)
@@ -66,7 +66,7 @@ values
 
 select throws_ok(
   $$ insert into public.bookings (customer_id, service_id, starts_at, ends_at, status)
-     values ('90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', '2026-08-01 10:00+00', '2026-08-01 10:30+00', 'pending_payment') $$,
+     values ('90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '10:30') at time zone 'Europe/Amsterdam'), 'pending_payment') $$,
   '23505',
   null,
   'second active booking at same starts_at fails'
@@ -74,13 +74,13 @@ select throws_ok(
 
 select lives_ok(
   $$ insert into public.bookings (customer_id, service_id, starts_at, ends_at, status)
-     values ('90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', '2026-08-01 13:00+00', '2026-08-01 13:30+00', 'confirmed') $$,
+     values ('90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '13:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '13:30') at time zone 'Europe/Amsterdam'), 'confirmed') $$,
   'same starts_at succeeds when existing booking is cancelled'
 );
 
 select lives_ok(
   $$ insert into public.bookings (customer_id, service_id, starts_at, ends_at, status)
-     values ('90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', '2026-08-01 14:00+00', '2026-08-01 14:30+00', 'confirmed') $$,
+     values ('90000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '14:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 3 + time '14:30') at time zone 'Europe/Amsterdam'), 'confirmed') $$,
   'same starts_at succeeds when existing booking is superseded'
 );
 
@@ -97,7 +97,7 @@ select is((select count(*)::int from public.notification_prefs where customer_id
 
 select throws_ok(
   $$ insert into public.bookings (customer_id, service_id, starts_at, ends_at, status)
-     values ('90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', '2026-08-02 10:00+00', '2026-08-02 10:30+00', 'pending_payment') $$,
+     values ('90000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', (((now() at time zone 'Europe/Amsterdam')::date + 4 + time '10:00') at time zone 'Europe/Amsterdam'), (((now() at time zone 'Europe/Amsterdam')::date + 4 + time '10:30') at time zone 'Europe/Amsterdam'), 'pending_payment') $$,
   '42501',
   null,
   'non-admin cannot insert bookings directly'
@@ -105,10 +105,10 @@ select throws_ok(
 select throws_ok($$ insert into public.orders (customer_id, status, total_cents) values ('90000000-0000-0000-0000-0000000000a1', 'pending_payment', 1000) $$, '42501', null, 'non-admin cannot insert orders directly');
 select throws_ok($$ insert into public.payments (booking_id, amount_cents, status) values ('30000000-0000-0000-0000-000000000001', 1000, 'pending') $$, '42501', null, 'non-admin cannot insert payments directly');
 select throws_ok($$ insert into public.credits (customer_id, amount_cents, remaining_cents) values ('90000000-0000-0000-0000-0000000000a1', 1000, 1000) $$, '42501', null, 'non-admin cannot insert credits directly');
-select is((with updated as (update public.bookings set status = 'cancelled' where id = '30000000-0000-0000-0000-000000000001' returning 1) select count(*)::int from updated), 0, 'non-admin cannot update bookings directly');
-select is((with updated as (update public.orders set status = 'cancelled' where id = '40000000-0000-0000-0000-000000000001' returning 1) select count(*)::int from updated), 0, 'non-admin cannot update orders directly');
-select is((with updated as (update public.payments set status = 'failed' where id = '50000000-0000-0000-0000-000000000001' returning 1) select count(*)::int from updated), 0, 'non-admin cannot update payments directly');
-select is((with updated as (update public.credits set remaining_cents = 0 where id = '60000000-0000-0000-0000-000000000001' returning 1) select count(*)::int from updated), 0, 'non-admin cannot update credits directly');
+with updated as (update public.bookings set status = 'cancelled' where id = '30000000-0000-0000-0000-000000000001' returning 1) select is((select count(*)::int from updated), 0, 'non-admin cannot update bookings directly');
+with updated as (update public.orders set status = 'cancelled' where id = '40000000-0000-0000-0000-000000000001' returning 1) select is((select count(*)::int from updated), 0, 'non-admin cannot update orders directly');
+with updated as (update public.payments set status = 'failed' where id = '50000000-0000-0000-0000-000000000001' returning 1) select is((select count(*)::int from updated), 0, 'non-admin cannot update payments directly');
+with updated as (update public.credits set remaining_cents = 0 where id = '60000000-0000-0000-0000-000000000001' returning 1) select is((select count(*)::int from updated), 0, 'non-admin cannot update credits directly');
 
 set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon","app_metadata":{}}', true);

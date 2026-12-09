@@ -10,8 +10,10 @@ declare
   v_booking_id uuid := gen_random_uuid();
   v_slots jsonb;
   v_check jsonb;
-  v_test_date date := date '2031-03-29';
-  v_dst_date date := date '2031-03-30';
+  v_today date := (now() at time zone 'Europe/Amsterdam')::date;
+  v_test_date date := date_trunc('week', v_today + 7)::date + 5;
+  v_spring_transition date := date '2031-03-30';
+  v_autumn_transition date := date '2031-10-26';
 begin
   if to_regprocedure('public.rwcutzz_resolve_working_intervals(date)') is null then
     raise exception 'missing rwcutzz_resolve_working_intervals(date)';
@@ -147,7 +149,34 @@ begin
     raise exception 'booking_open=false should not erase internal slots';
   end if;
 
-  perform public.rwcutzz_resolve_working_intervals(v_dst_date);
+  if not public.rwcutzz_public_date_in_horizon(v_today)
+    or not public.rwcutzz_public_date_in_horizon(v_today + public.rwcutzz_booking_horizon_days())
+    or public.rwcutzz_public_date_in_horizon(v_today - 1)
+    or public.rwcutzz_public_date_in_horizon(v_today + public.rwcutzz_booking_horizon_days() + 1) then
+    raise exception 'unexpected public horizon boundaries';
+  end if;
+
+  for v_test_date in select unnest(array[v_today - 1, v_today + public.rwcutzz_booking_horizon_days() + 1])
+  loop
+    begin
+      insert into public.bookings (customer_id, service_id, starts_at, ends_at, status, source, deposit_cents)
+      values (v_customer_id, v_service_id,
+        (v_test_date + time '00:00') at time zone 'Europe/Amsterdam',
+        (v_test_date + time '01:00') at time zone 'Europe/Amsterdam',
+        'pending_payment', 'online', 0);
+      raise exception 'Online booking accepted outside horizon';
+    exception when sqlstate 'P0001' then
+      if sqlerrm <> 'OUTSIDE_BOOKING_HORIZON' then raise; end if;
+    end;
+  end loop;
+
+  insert into public.day_overrides (override_date, is_closed, opens_at, closes_at)
+  values (v_spring_transition, false, '01:00', '04:00'),
+         (v_autumn_transition, false, '01:00', '04:00');
+  if (select ends_at - starts_at from public.rwcutzz_resolve_working_intervals(v_spring_transition)) is distinct from interval '2 hours'
+    or (select ends_at - starts_at from public.rwcutzz_resolve_working_intervals(v_autumn_transition)) is distinct from interval '4 hours' then
+    raise exception 'Working intervals should account for both Amsterdam DST transitions';
+  end if;
   perform public.rwcutzz_lock_booking_domain();
 end;
 $$;

@@ -11,7 +11,9 @@ values
 
 update public.customers set id='93000000-0000-0000-0000-000000000301' where email='admin-wp3@example.com';
 update public.customers set id='93000000-0000-0000-0000-000000000302' where email='client-wp3@example.com';
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000a301","role":"authenticated","app_metadata":{"app_role":"admin"}}', true);
 update public.customers set id='93000000-0000-0000-0000-000000000303', is_blocked=true where email='blocked-wp3@example.com';
+select set_config('request.jwt.claims', '', true);
 
 insert into public.services
   (id, name, price_cents, duration_minutes, buffer_minutes, deposit_type, deposit_value, is_active)
@@ -21,8 +23,8 @@ values
 insert into public.bookings
   (id, customer_id, service_id, starts_at, ends_at, status, source, deposit_cents, reminder_channel)
 values
-  ('33000000-0000-0000-0000-000000000001','93000000-0000-0000-0000-000000000302','13000000-0000-0000-0000-000000000001',now()+interval '3 days',now()+interval '3 days 30 minutes','confirmed','online',1000,'email'),
-  ('33000000-0000-0000-0000-000000000002','93000000-0000-0000-0000-000000000302','13000000-0000-0000-0000-000000000001',now()+interval '4 days',now()+interval '4 days 30 minutes','confirmed','online',1000,'email'),
+  ('33000000-0000-0000-0000-000000000001','93000000-0000-0000-0000-000000000302','13000000-0000-0000-0000-000000000001',now()-interval '13 days',now()-interval '13 days'+interval '30 minutes','confirmed','manual',1000,'email'),
+  ('33000000-0000-0000-0000-000000000002','93000000-0000-0000-0000-000000000302','13000000-0000-0000-0000-000000000001',now()-interval '14 days',now()-interval '14 days'+interval '30 minutes','confirmed','manual',1000,'email'),
   ('33000000-0000-0000-0000-000000000003','93000000-0000-0000-0000-000000000302','13000000-0000-0000-0000-000000000001',now()+interval '5 days',now()+interval '5 days 30 minutes','confirmed','online',1000,'email');
 
 insert into public.payments (booking_id, stripe_payment_intent_id, amount_cents, application_fee_cents, status, created_at)
@@ -91,8 +93,11 @@ select is(
   'blocked customer cannot book online'
 );
 
+insert into public.day_overrides (override_date, is_closed, opens_at, closes_at)
+values ((now() at time zone 'Europe/Amsterdam')::date + 8, false, '09:00', '17:00');
+
 select is(
-  (public.wp3_admin_manual_booking('00000000-0000-0000-0000-00000000a301','13000000-0000-0000-0000-000000000001',now()+interval '8 days','Manual','manual-wp3@example.com',null)->>'status')::int,
+  (public.wp3_admin_manual_booking('00000000-0000-0000-0000-00000000a301','13000000-0000-0000-0000-000000000001',(((now() at time zone 'Europe/Amsterdam')::date + 8 + time '12:00') at time zone 'Europe/Amsterdam'),'Manual','manual-wp3@example.com',null)->>'status')::int,
   201,
   'manual booking succeeds'
 );
@@ -117,12 +122,18 @@ select is(jsonb_array_length(public.wp3_broadcast_recipients('00000000-0000-0000
 
 insert into public.bookings(customer_id, service_id, starts_at, ends_at, status, source, deposit_cents)
 values
-  ('93000000-0000-0000-0000-000000000302','13000000-0000-0000-0000-000000000001',now()-interval '5 days',now()-interval '5 days'+interval '30 minutes','completed','online',1000),
-  ('93000000-0000-0000-0000-000000000303','13000000-0000-0000-0000-000000000001',now()-interval '4 days',now()-interval '4 days'+interval '30 minutes','no_show','online',1000),
-  ('93000000-0000-0000-0000-000000000303','13000000-0000-0000-0000-000000000001',now()-interval '3 days',now()-interval '3 days'+interval '30 minutes','cancelled','online',1000);
-select is((public.wp3_admin_stats('00000000-0000-0000-0000-00000000a301', now()-interval '10 days', now()+interval '1 day')->>'no_show_pct')::numeric, 33.33, 'admin stats no_show percentage is correct');
+  ('93000000-0000-0000-0000-000000000302','13000000-0000-0000-0000-000000000001',now()-interval '5 days',now()-interval '5 days'+interval '30 minutes','completed','manual',1000),
+  ('93000000-0000-0000-0000-000000000303','13000000-0000-0000-0000-000000000001',now()-interval '4 days',now()-interval '4 days'+interval '30 minutes','no_show','manual',1000),
+  ('93000000-0000-0000-0000-000000000303','13000000-0000-0000-0000-000000000001',now()-interval '3 days',now()-interval '3 days'+interval '30 minutes','cancelled','manual',1000);
+select is((public.wp3_admin_stats('00000000-0000-0000-0000-00000000a301', now()-interval '10 days', now()-interval '1 day')->>'no_show_pct')::numeric, 33.33, 'admin stats no_show percentage is correct');
 
-select is((public.wp3_create_platform_invoice_previous_month()->>'total_fee_cents')::int, 200, 'platform invoice aggregates previous month application fees');
+-- The candidate invoice contract uses paid_at and live Mollie fees.
+insert into public.payments
+  (booking_id, mollie_payment_id, payment_provider, payment_mode, amount_cents, platform_fee_ex_vat, status, paid_at)
+values
+  ('33000000-0000-0000-0000-000000000001', 'tr_wp3_live', 'mollie', 'live', 1000, 200, 'paid', date_trunc('month', now()) - interval '1 day'),
+  ('33000000-0000-0000-0000-000000000002', 'tr_wp3_test', 'mollie', 'test', 1000, 400, 'paid', date_trunc('month', now()) - interval '1 day');
+select is((public.wp3_create_platform_invoice_previous_month()->>'total_fee_cents')::int, 200, 'platform invoice aggregates previous month live Mollie fees and excludes test and Stripe');
 
 select is(public.wp3_should_send_magic_link('93000000-0000-0000-0000-000000000302'), true, 'magic link is initially needed');
 insert into public.message_log(customer_id, channel, template, status) values ('93000000-0000-0000-0000-000000000302','email','magic_link','sent');

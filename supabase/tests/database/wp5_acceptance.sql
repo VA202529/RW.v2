@@ -16,7 +16,7 @@ values('15000000-0000-0000-0000-000000000001','WP5 Cut',3500,30,0,'fixed',1000,t
 
 insert into public.bookings(id,customer_id,service_id,starts_at,ends_at,status,source,deposit_cents)
 values
-  ('35000000-0000-0000-0000-000000000001','95000000-0000-0000-0000-000000000502','15000000-0000-0000-0000-000000000001',now()-interval '2 days',now()-interval '2 days'+interval '30 minutes','completed','online',1000),
+  ('35000000-0000-0000-0000-000000000001','95000000-0000-0000-0000-000000000502','15000000-0000-0000-0000-000000000001',now()-interval '2 days',now()-interval '2 days'+interval '30 minutes','completed','manual',1000),
   ('35000000-0000-0000-0000-000000000002','95000000-0000-0000-0000-000000000502','15000000-0000-0000-0000-000000000001',now()+interval '2 days',now()+interval '2 days'+interval '30 minutes','confirmed','online',1000);
 
 select is((public.wp5_prepare_review_request('35000000-0000-0000-0000-000000000001','raw-review')->>'status')::int, 200, 'review request prepares token row');
