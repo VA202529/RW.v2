@@ -40,15 +40,12 @@ export async function processMolliePaymentById(
   if (error) throw error;
 
   if (result?.action === "refund_required") {
-    await mollieRequest(`/payments/${encodeURIComponent(payment.id)}/refunds`, {
-      method: "POST",
-      body: JSON.stringify({
-        amount: payment.amount,
-        description: `Automatische terugbetaling boeking ${stored.booking_id}`,
-        metadata: { booking_id: stored.booking_id, reason: "slot_conflict" },
-      }),
-    }, accessToken, `booking-conflict-${stored.booking_id}`);
-    await supabase.rpc("wp_mollie_mark_refunded_conflict", { p_mollie_payment_id: payment.id });
+    await sendOwnerFailureAlertOnce({
+      key: `mollie_payment_review:${payment.id}`,
+      title: "Ontvangen betaling vereist beoordeling",
+      severity: "P1",
+      details: { booking_id: stored.booking_id, mollie_payment_id: payment.id },
+    });
   }
 
   if (result?.action === "confirmed" || result?.action === "already_confirmed") {
