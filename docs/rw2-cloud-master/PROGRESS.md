@@ -12,4 +12,5 @@ Basis `1ca1130`. Werkbranch `codex/rw2-cloud-master-development`. De commit per 
 | M07 | LOCALLY_TESTED | Hergebruikt de geverifieerde M01-boekingssamenvatting. Werkelijk interval en locatie in het kalenderbestand. ICS-test dekt zomer/wintertijd en regelafbreking. |
 | M08 | LOCALLY_TESTED | Betaalbewijs op basis van geverifieerde providerbetaling voor de ingelogde eigenaar. Contracttest dekt klant B, gasttoken, refund en ontbrekende providerreferentie. Fiscale facturatie vraagt bevestigde bedrijfsregels. |
 | M09 | PARTIAL | Uitgebreid dashboard, accountgebonden cache en blokkade op automatische gastkoppeling op e-mail. Historische prijzen zonder snapshot worden als onbekend weergegeven. SQL- en browseracceptatie volgt. |
-| M10–M12, M16–M23 | NOT_STARTED | Vervolg de opgegeven volgorde. |
+| M10 | PARTIAL | Negen reviews op de homepage met gepagineerde toegang tot oudere openbare reviews. Bestaande review-RPC blijft beschikbaar. Browser- en SQL-verificatie volgt. |
+| M11–M12, M16–M23 | NOT_STARTED | Vervolg de opgegeven volgorde. |

@@ -19,6 +19,7 @@ export type Product = {
 };
 
 export type Review = {
+  id?: string;
   rating: number;
   body: string;
   first_name: string;

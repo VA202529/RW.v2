@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { StarRating } from "@/components/StarRating";
 import { RelativeDate } from "@/components/RelativeDate";
 import { EmptyState } from "@/components/EmptyState";
-import { getServices, getPublicReviews } from "@/lib/api/client";
+import { getServices, getPublicReviewPage } from "@/lib/api/client";
 import { euros, serviceDepositCents } from "@/lib/format";
 import { businessConfig, formatActiveAddress, formatOpeningHours } from "@/config/business";
 import { jsonLdScript, routeHead } from "@/seo/metadata";
@@ -28,7 +28,13 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const { data: services = [] } = useQuery({ queryKey: ["services"], queryFn: getServices });
-  const { data: reviews = [] } = useQuery({ queryKey: ["reviews"], queryFn: getPublicReviews });
+  const reviewPages = useInfiniteQuery({
+    queryKey: ["public-review-pages"],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => getPublicReviewPage(pageParam),
+    getNextPageParam: (last) => last.next_offset ?? undefined,
+  });
+  const reviews = reviewPages.data?.pages.flatMap((page) => page.reviews) ?? [];
 
   return (
     <div className="min-h-screen bg-brand-bg text-brand-text flex flex-col overflow-x-hidden">
@@ -189,20 +195,24 @@ function Home() {
           <h2 className="font-display font-extrabold tracking-tight mb-8 md:mb-10 text-[clamp(1.75rem,6vw,2.5rem)]">
             Reviews
           </h2>
-          {reviews.length === 0 ? (
+          {reviewPages.isPending ? (
+            <p role="status">Reviews laden…</p>
+          ) : reviewPages.isError && reviews.length === 0 ? (
+            <p role="alert">Reviews konden niet worden geladen.</p>
+          ) : reviews.length === 0 ? (
             <EmptyState title="Nog geen reviews — wees de eerste." />
           ) : (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {reviews.slice(0, 10).map((r, i) => (
+              {reviews.map((r, i) => (
                 <div
-                  key={i}
+                  key={r.id ?? i}
                   className="bg-brand-surface border border-brand-text/10 p-6 rounded flex flex-col gap-3"
                 >
                   <StarRating value={r.rating} readOnly size={16} />
                   <p className="text-sm">{r.body}</p>
                   <div className="mt-auto pt-3 border-t border-brand-text/10 text-xs text-brand-muted flex justify-between">
                     <span>
-                      {r.first_name} {r.last_initial}. · {r.service_name}
+                      {r.first_name} {r.last_initial}{r.service_name && ` · ${r.service_name}`}
                     </span>
                     <RelativeDate iso={r.created_at} />
                   </div>
@@ -210,6 +220,13 @@ function Home() {
               ))}
             </div>
           )}
+          {reviewPages.hasNextPage && (
+            <button type="button" disabled={reviewPages.isFetchingNextPage} onClick={() => void reviewPages.fetchNextPage()}
+              className="mt-8 min-h-11 rounded border border-brand-text/20 px-5 text-sm font-semibold">
+              {reviewPages.isFetchingNextPage ? "Reviews laden…" : "Meer reviews bekijken"}
+            </button>
+          )}
+          {reviewPages.isFetchNextPageError && <p role="alert">Meer reviews laden is niet gelukt. Probeer opnieuw.</p>}
         </div>
       </section>
 

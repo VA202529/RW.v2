@@ -177,6 +177,11 @@ export async function getPublicReviews(): Promise<Review[]> {
   return data.reviews;
 }
 
+export async function getPublicReviewPage(offset: number): Promise<{ reviews: Review[]; next_offset: number | null }> {
+  if (!HAS_BACKEND) throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
+  return edgeFunction("get-public-reviews", { offset });
+}
+
 export async function getBookingSummary(args: {
   booking_id: string;
   cancellation_token?: string;
