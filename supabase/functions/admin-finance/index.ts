@@ -41,6 +41,19 @@ Deno.serve(async (req) => {
       return noStoreJson({ settlement: data }, 200, req);
     }
 
+    if (input?.action === "monthly_overview") {
+      const period = financePeriod("month", input.from);
+      const offset = input.offset ?? 0;
+      if (!period || !Number.isSafeInteger(offset) || offset < 0 || offset > 2147483547) {
+        return noStoreJson({ code: "INVALID_PERIOD_OR_OFFSET" }, 400, req);
+      }
+      const { data, error } = await supabase.rpc("rwcutzz_monthly_financial_overview", {
+        p_from: period.from, p_to: period.to, p_offset: offset,
+      });
+      if (error || !data) throw error ?? Error("MISSING_MONTHLY_OVERVIEW");
+      return noStoreJson({ period, overview: data }, 200, req);
+    }
+
     if (input?.action === "weekly_fee_statement" || input?.action === "monthly_fee_draft") {
       const weekly = input.action === "weekly_fee_statement";
       const period = financePeriod(weekly ? "week" : "month", input.from);

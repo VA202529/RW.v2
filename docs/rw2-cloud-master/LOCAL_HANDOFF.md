@@ -55,3 +55,7 @@ Controleer de voor de omgeving toepasselijke Mollie OAuth-scopes voordat Local d
 ## M18 feeconcepten
 
 `admin-finance` biedt `{ action: "weekly_fee_statement", from: "YYYY-MM-DD" }` (maandag) en `{ action: "monthly_fee_draft", from: "YYYY-MM-01" }`. De optionele maandcorrectie bevat `reference` (providerbetaling uit die periode), `note` en een getekende `amount_units`. Een negatieve correctie levert een creditconcept. Bekende ingehouden fees worden één keer per providerbetaling opgenomen, in de periode van de vroegste afrekening. Ontbrekende feegegevens en onvolledige snapshotdekking worden zichtbaar gehouden. Concepten schrijven geen factuurrecord uit en bepalen geen nieuw verschuldigd bedrag. Bevestig juridische partijen, btw, verrekeningsregels en correctiebevoegdheden met de eigenaar voordat een uitgifteflow wordt gebouwd of geactiveerd.
+
+## M19 maandoverzicht
+
+`admin-finance` accepteert `{ action: "monthly_overview", from: "YYYY-MM-01", offset: 0 }`. De grenzen zijn lokale middernacht in Europe/Amsterdam. Boekingswaarde volgt afspraakdatum en bekende prijs-snapshots. Ontvangen geld volgt betaaldatum, afrekening volgt de uitbetaaldatum, en facturen volgen de factuurperiode. De detailpagina bevat maximaal honderd betaalregels met stabiele volgorde. Rapporteer waarden met onbekende historische prijzen of ontbrekende afrekeningen als onvolledig. Het contract stelt geen fiscale omzet vast.
