@@ -4,7 +4,7 @@ Basis `1ca1130e4ee0ac33b7a8e7b4c10a417457627d90`. Branch `codex/rw2-cloud-master
 
 | Mijlpaal | Status | Bewijs en resterende acceptatie |
 | --- | --- | --- |
-| M02 | READY_FOR_LOCAL_INTEGRATION | Hergebruik van `e5b32c4`. Expliciete verzendbevestiging, preview zonder writes, één testadres, adminverificatie en tests met providerdoubles. RWReplit-patch doorstaat toepasbaarheidscontrole. |
+| M02 | READY_FOR_LOCAL_INTEGRATION | Hergebruik van `e5b32c4`. Expliciete verzendbevestiging, preview zonder writes, één testadres, aparte autorisatie voor definitieve broadcast en tests met providerdoubles. RWReplit-patch doorstaat toepasbaarheidscontrole. |
 | M03 | LOCALLY_TESTED | Canonieke locks, buffers en overlapcheck hergebruikt. Late of dubbele meldingen behouden betaal- en herstelstatus. Bij 2, 10, 25 en 50 gelijktijdige handmatige aanvragen waren er nul conflicterende bevestigingen. Gemengde hold-/betaalraces en providerreplay volgen in staging. |
 | M04 | LOCALLY_TESTED | Serverdeadline van vijf minuten, monotone teller, hervatten via geautoriseerde samenvatting. SQL test deadline en vrijgave. Desktop en mobiel testen herladen van een actieve en verlopen hold. Providerterugkeer en echte tabconcurrency volgen in staging. |
 | M05 | LOCALLY_TESTED | Automatische navigatie, terug, kalenderfallback en foutmeldingen. Zeven Chromium-formaten testen navigatie zonder hold- of betaalrequest bij slotselectie. |

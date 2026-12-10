@@ -16,6 +16,10 @@ Deno.serve(async (req) => {
     const input = await req.json().catch(() => null);
     const action = adminMailAction(input, "broadcast");
     if (!action) return json({ code: "INVALID_ACTION" }, 400, {}, req);
+    if (action === "send") {
+      const authorizedSenders = (Deno.env.get("RW_BROADCAST_SEND_ADMIN_IDS") ?? "").split(",").map((id) => id.trim());
+      if (!authorizedSenders.includes(userId)) return json({ code: "BROADCAST_SEND_FORBIDDEN" }, 403, {}, req);
+    }
     const { title, body } = input;
     if (typeof title !== "string" || !title.trim() || typeof body !== "string" || !body.trim()) {
       return json({ code: "INVALID_MESSAGE" }, 400, {}, req);

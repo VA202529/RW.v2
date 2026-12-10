@@ -179,7 +179,7 @@ test('MOCK: broadcast logs real provider ids from the Resend batch response', as
     adminMailAction, requireAdmin: async () => 'admin', handleOptions: () => null, json: (data, status = 200) => Response.json(data, { status }),
     renderEmailHtml: () => '<html/>',
     announcement: () => ({ subject: 'Test', html: {}, text: 'Test' }),
-    Deno: { env: { get: () => 'test-only' }, serve(fn) { this.handler = fn; } },
+    Deno: { env: { get: (name) => name === 'RW_BROADCAST_SEND_ADMIN_IDS' ? 'admin' : 'test-only' }, serve(fn) { this.handler = fn; } },
     serviceClient: () => ({ async rpc(name, args) {
       if (name === 'wp3_broadcast_recipients') return { data: { status: 200, recipients: [{ customer_id: 'c', email: 'test@example.invalid' }] }, error: null };
       logged = args.p_results; return { data: {}, error: null };

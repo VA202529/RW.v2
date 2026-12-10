@@ -4,7 +4,7 @@ Basis `1ca1130e4ee0ac33b7a8e7b4c10a417457627d90`, branch `codex/rw2-cloud-master
 
 ## M02
 
-Beide endpoints vereisen een geverifieerde admin en POST. Ongeldige of gemengde acties geven HTTP 400. Een definitieve verzending vereist `{ "action": "send", "confirm_send": true }`. Controleer in RWReplit dat de bestaande gebruikersbevestiging vóór het aanroepen van de daadwerkelijke verzendmethode blijft.
+Beide endpoints vereisen een geverifieerde admin en POST. Ongeldige of gemengde acties geven HTTP 400. Een definitieve verzending vereist `{ "action": "send", "confirm_send": true }`. De broadcastfunctie vereist daarnaast dat de geverifieerde admin-ID in de komma-gescheiden serverinstelling `RW_BROADCAST_SEND_ADMIN_IDS` staat. Een lege instelling blokkeert definitieve broadcasts. Configureer alleen expliciet bevoegde verzenders. Controleer in RWReplit dat de gebruikersbevestiging vóór het aanroepen van de daadwerkelijke verzendmethode blijft.
 
 - `send-broadcast` accepteert ook `action: "preview"` en `action: "test"`, beide met `title` en `body`. Preview retourneert onder meer `recipient_count` en `message_preview`. Een test retourneert bij succes `{ "sent": 1, "failed": 0, "test": true }`. Configureer `RW_BROADCAST_TEST_EMAIL` met één gecontroleerd testadres. De server negeert de ontvanger uit een request.
 - `send-monthly-invoice` accepteert `action: "preview"` en retourneert `invoice`, `period_label` en `side_effects_on_preview`. Deze actie leest de bestaande betaalgegevens.

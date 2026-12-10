@@ -74,3 +74,11 @@ for (const name of ["send-broadcast", "send-monthly-invoice"]) {
     assert.deepEqual(fixture.calls, []);
   });
 }
+
+test("an admin without broadcast-send authorization cannot dispatch to ordinary customers", async () => {
+  const fixture = handler("send-broadcast");
+  const response = await fixture.invoke({ action: "send", confirm_send: true, title: "Test", body: "Test" });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { code: "BROADCAST_SEND_FORBIDDEN" });
+  assert.deepEqual(fixture.calls, []);
+});
