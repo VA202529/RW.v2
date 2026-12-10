@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
 
     const { data: payment, error: paymentError } = await supabase
       .from("payments")
-      .select("id,amount_cents,status,provider_status,paid_at,payment_provider,mollie_payment_id,stripe_payment_intent_id")
+      .select("id,amount_cents,status,provider_status,paid_at,payment_provider,mollie_payment_id,stripe_payment_intent_id,service_price_snapshot")
       .eq("booking_id", bookingId)
       .in("status", ["paid", "refunded", "partially_refunded"])
       .order("created_at", { ascending: false })
@@ -80,6 +80,8 @@ Deno.serve(async (req) => {
         id: payment.id,
         paid_at: payment.paid_at,
         amount_cents: payment.amount_cents,
+        remaining_cents: typeof payment.service_price_snapshot === "number"
+          ? Math.max(0, payment.service_price_snapshot - depositCents) : null,
       }
       : null;
     return noStoreJson({

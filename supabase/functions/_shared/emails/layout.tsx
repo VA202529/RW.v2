@@ -1,4 +1,5 @@
 import React from "npm:react@18.3.1";
+import { renderToStaticMarkup } from "npm:react-dom@18.3.1/server";
 
 export type EmailRender = {
   subject: string;
@@ -79,4 +80,9 @@ export function icsAttachment(data: { service_name: string; starts_at: string; e
     "END:VCALENDAR",
   ].join("\r\n");
   return { filename: "barberflow-afspraak.ics", content: btoa(ics) };
+}
+
+export function renderEmailHtml(html: unknown) {
+  if (typeof html === "string") return html;
+  return `<!doctype html>${renderToStaticMarkup(html as React.ReactNode)}`;
 }

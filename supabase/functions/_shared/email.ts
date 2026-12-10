@@ -1,6 +1,6 @@
 import { booking_reminder } from "./emails/booking_reminder.tsx";
-import { Resend } from "npm:resend@4.1.2";
-import { renderToStaticMarkup } from "npm:react-dom@18.3.1/server";
+import { Resend } from "npm:resend@4.8.0";
+import { renderEmailHtml } from "./emails/layout.tsx";
 import { serviceClient } from "./supabase.ts";
 import { booking_confirmation } from "./emails/booking_confirmation.tsx";
 import { booking_reminder_48h } from "./emails/booking_reminder_48h.tsx";
@@ -202,11 +202,6 @@ export async function sendOwnerFailureAlertOnce(input: {
     console.error("owner failure alert failed", error);
     return { ok: false, error };
   }
-}
-
-function renderEmailHtml(html: unknown) {
-  if (typeof html === "string") return html;
-  return `<!doctype html>${renderToStaticMarkup(html as any)}`;
 }
 
 async function logMessage(supabase: ReturnType<typeof serviceClient>, input: any, status: "sent" | "failed", providerId?: string) {

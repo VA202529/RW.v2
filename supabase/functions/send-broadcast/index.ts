@@ -1,7 +1,6 @@
 import { adminMailAction } from "../_shared/admin-mail-action.ts";
-import React from "npm:react@18.3.1";
 import { Resend } from "npm:resend@4.1.2";
-import { render } from "npm:@react-email/render@1.0.5";
+import { renderEmailHtml } from "../_shared/emails/layout.tsx";
 import { requireAdmin } from "../_shared/auth.ts";
 import { handleOptions, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/supabase.ts";
@@ -29,7 +28,7 @@ Deno.serve(async (req) => {
       if (!from || !key || !to || !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to)) {
         return json({ code: "MISSING_TEST_EMAIL_CONFIG" }, 409, {}, req);
       }
-      const html = await render(React.createElement(React.Fragment, null, rendered.html));
+      const html = renderEmailHtml(rendered.html);
       const { error } = await new Resend(key).emails.send({
         from, to: [to], subject: "[TEST] " + rendered.subject, html, text: rendered.text,
       });
@@ -78,7 +77,7 @@ Deno.serve(async (req) => {
     const from = Deno.env.get("RESEND_FROM_EMAIL");
     const key = Deno.env.get("RESEND_API_KEY");
     if (!from || !key) return json({ code: "MISSING_EMAIL_CONFIG" }, 500, {}, req);
-    const html = await render(React.createElement(React.Fragment, null, rendered.html));
+    const html = renderEmailHtml(rendered.html);
     const resend = new Resend(key);
     const { data, error: sendError } = recipients.length
       ? await resend.batch.send(recipients.map((r: any) => ({ from, to: [r.email], subject: rendered.subject, html, text: rendered.text })))

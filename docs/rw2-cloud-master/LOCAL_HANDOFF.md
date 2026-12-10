@@ -65,3 +65,25 @@ Controleer de voor de omgeving toepasselijke Mollie OAuth-scopes voordat Local d
 Gebruik `ai-gateway` met `{ mode: "ADMIN_AI", message, conversation_id? }` en de ingelogde admin. De bestaande RWFlow-interface gebruikt dit contract. RWReplit kan zijn snapshot-aanroep vervangen door deze servergestuurde variant. De gateway staat per admin 40 aanvragen per UTC-dag toe. OpenRouter bepaalt alleen de presentatievorm. De backend gebruikt de bestaande planning en financiële functie voor feitelijke antwoorden.
 
 Voor roostermutaties gebruikt de UI de bestaande canonieke adapter `admin-manage-availability`: eerst `{ action: "preview_planning_proposal", payload: { proposal } }`, toon de voorspelde gevolgen, en roep pas na een afzonderlijke klik `{ action: "apply_planning_preview", payload: { preview_id, confirmation_token, idempotency_key } }` aan. De bestaande SQL verifieert actor, token, expiratie, actuele planning en idempotentie. Vrije AI-tekst wordt nog niet automatisch omgezet naar een mutatievoorstel. Houd dit pad uitgeschakeld in de chat totdat de RWReplit-kaart en stagingacceptatie gereed zijn.
+
+## M21–M23 AI, toestemming en compliance
+
+Dezelfde `ai-gateway` route gebruikt per modus een eigen toolset. Publiek stuurt `{ mode: "CUSTOMER_PUBLIC_AI", message, date?, service_id? }`; de klantmodus accepteert alleen `{ mode: "CUSTOMER_AUTHENTICATED_AI", message }` en de echte gebruikerssessie. Beide antwoorden met `{ mode, answer, links: [{ label, href }] }`. De gateway bepaalt identiteit via Supabase Auth. Alleen de vraagtekst wordt voor beperkte classificatie naar de modelprovider gestuurd. Voeg geen persoonsgegevens toe. De quota zijn 250 publieke aanvragen totaal en 12 per ingelogde klant per UTC-dag. Provideruitval valt terug op een beperkte serverroutering. De HTML zet antwoorden als tekst.
+
+Configureer in geïsoleerde staging de eigen OpenRouter-accountinstellingen en toegestane gegevensverwerking, en controleer acceptatie, kosten en verwijdertermijnen. Volg [M23-COMPLIANCE](M23-COMPLIANCE.md) voor de resterende beslissingen en werkverwijzingen.
+
+## Candidate en rollback
+
+1. Gebruik `codex/rwc2-cloud-base` als reviewbasis voor de Cloud-commits. `main` is sinds de splitsing gewijzigd. Laat Local vóór integratie de afwijkingen op main vergelijken en de gewenste commitvolgorde bepalen.
+2. Voer de nieuwe migraties in volgorde uit in geïsoleerde staging en controleer de RPC-contracten. Houd bestaande rijen en herstelstatussen bij rollback intact.
+3. Deploy gewijzigde Edge Functions, inclusief de nieuwe `admin-finance`, met bijbehorende frontend- en RWReplit-contracten. De Supabase-client gebruikt dezelfde gepinde pakketversie rechtstreeks uit npm. De Resend-versie van de gedeelde mailer is gelijkgetrokken met de versie in de root-lockfile zodat de reminder-idempotentiesleutel daadwerkelijk wordt ondersteund. Laat WhatsApp gepauzeerd. De standaardwaarde van `RW_WHATSAPP_ENABLED` is uit.
+4. Houd de reminderconfiguratie uit totdat Local de nieuwe cron en herhaaltests heeft beoordeeld. Bij rollback eerst de nieuwe planning uitzetten. Voorkom dubbele verzending bij eventueel herstel van oude cronjobs.
+5. Herhaal de smokechecks voor twee synthetische accounts, hold plus betaalreplay, annulering, twee reminders, afrekensynchronisatie en alle drie AI-modi. Artifacts van de Cloud-branche gebruiken synthetische providerdata.
+
+### Reproduceerbare controles
+
+- Node vanuit de root met `node --experimental-test-module-mocks --test`.
+- Wegwerp-Postgres met `python scripts/test-m00.py /tmp/rw2-sql.json --current --concurrency --image docker.io/supabase/postgres:17.12.0.006`. Verwacht 47 migraties, 18 SQL-suites en `DUPLICATE_CONFIRMED_BOOKINGS=0`.
+- Frontendbuilds met `npm run build` in beide mappen, en storefront-types met `npx --no-install tsc --noEmit` in de storefrontmap.
+- Edge Typescript met `deno check --no-lock --node-modules-dir=none --config supabase/functions/deno.json` gevolgd door de te controleren `index.ts`-paden.
+- De losse TypeScript-check van het root-adminproject stuit op bestaande ontbrekende React-typedeclaraties, Router-dependency en padaliasconfiguratie. De Vite-productiebuild van dit project slaagt.

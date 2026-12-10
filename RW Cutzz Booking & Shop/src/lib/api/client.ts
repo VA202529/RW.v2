@@ -88,7 +88,7 @@ export async function createBookingHold(args: {
   starts_at: string;
   guest: Guest;
   turnstile_token: string;
-}): Promise<{ booking_id: string; cancel_token: string; expires_at: string; server_now: string }> {
+}): Promise<{ booking_id: string; cancel_token: string; expires_at: string; server_now: string; deposit_cents: number }> {
   if (!HAS_BACKEND) {
     throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }

@@ -26,8 +26,8 @@ function handler(name, authorized = true) {
     Deno: { serve: (fn) => { receive = fn; }, env: { get: (name) =>
       ({ RESEND_FROM_EMAIL: "sender@example.invalid", RESEND_API_KEY: "double",
          RW_BROADCAST_TEST_EMAIL: "fixture@example.invalid" })[name] } },
-    adminMailAction, React: { createElement: () => "" }, Resend: resend,
-    render: async () => "", requireAdmin: async () => authorized ? "synthetic-admin" : null,
+    adminMailAction, Resend: resend,
+    renderEmailHtml: () => "", requireAdmin: async () => authorized ? "synthetic-admin" : null,
     handleOptions: () => null, json: reply, noStoreJson: reply, serviceClient: () => db,
     announcement: () => ({ subject: "Fixture", text: "Fixture" }),
     sendTransactionalEmail: async () => { throw Error("Unexpected transactional send"); },

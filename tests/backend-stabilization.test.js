@@ -177,7 +177,7 @@ test('MOCK: broadcast logs real provider ids from the Resend batch response', as
   let logged;
   const handler = execute('send-broadcast/index.ts', {
     adminMailAction, requireAdmin: async () => 'admin', handleOptions: () => null, json: (data, status = 200) => Response.json(data, { status }),
-    React: { createElement: () => ({}), Fragment: 'fragment' }, render: async () => '<html/>',
+    renderEmailHtml: () => '<html/>',
     announcement: () => ({ subject: 'Test', html: {}, text: 'Test' }),
     Deno: { env: { get: () => 'test-only' }, serve(fn) { this.handler = fn; } },
     serviceClient: () => ({ async rpc(name, args) {

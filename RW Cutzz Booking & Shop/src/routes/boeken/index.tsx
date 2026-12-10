@@ -236,7 +236,6 @@ function Boeken() {
                   } catch {
                     // The return page can still look up an authenticated customer.
                   }
-                  const dep = serviceDepositCents(selectedService);
                   dispatch({ type: "set_guest", g, t });
                   dispatch({
                     type: "hold",
@@ -245,7 +244,7 @@ function Boeken() {
                     deadline: holdDeadline(res.expires_at, res.server_now),
                     service_id: selectedService.id,
                     slot: state.slot!,
-                    deposit_cents: dep,
+                    deposit_cents: res.deposit_cents,
                   });
                 } catch (e) {
                   toast.error(dutchError(e));

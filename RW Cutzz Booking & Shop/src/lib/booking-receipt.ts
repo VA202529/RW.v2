@@ -23,7 +23,7 @@ export function bookingReceipt(booking: ManageBookingSummary) {
     `Afspraakdatum ${date.format(new Date(booking.starts_at))}`,
     `Aanbetaling ${euros(booking.deposit_cents)}`,
     `Ontvangen betaling ${euros(receipt.amount_cents)}`,
-    `Resterend bij afspraak ${euros(booking.remaining_cents)}`,
+    `Resterend bij afspraak ${receipt.remaining_cents == null ? "Niet vastgelegd" : euros(receipt.remaining_cents)}`,
     "Betaalstatus Betaald",
     "",
   ].join("\r\n");
