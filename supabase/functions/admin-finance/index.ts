@@ -1,3 +1,4 @@
+import { feeDraft, financePeriod } from "../_shared/finance-period.ts";
 import { requireAdmin } from "../_shared/auth.ts";
 import { handleOptions, noStoreJson } from "../_shared/http.ts";
 import { getMollieAccessToken } from "../_shared/mollie-access.ts";
@@ -38,6 +39,19 @@ Deno.serve(async (req) => {
       });
       if (error) throw error;
       return noStoreJson({ settlement: data }, 200, req);
+    }
+
+    if (input?.action === "weekly_fee_statement" || input?.action === "monthly_fee_draft") {
+      const weekly = input.action === "weekly_fee_statement";
+      const period = financePeriod(weekly ? "week" : "month", input.from);
+      if (!period || (weekly && input.correction !== undefined)) {
+        return noStoreJson({ code: "INVALID_PERIOD_OR_CORRECTION" }, 400, req);
+      }
+      const { data, error } = await supabase.rpc("rwcutzz_settled_fee_statement", { p_from: period.from, p_to: period.to });
+      if (error || !data) throw error ?? Error("MISSING_FEE_STATEMENT");
+      const draft = feeDraft(period, data, input.correction);
+      if (!draft) return noStoreJson({ code: "INVALID_CORRECTION" }, 400, req);
+      return noStoreJson({ draft }, 200, req);
     }
 
     if (input?.action === "settlement_history") {
