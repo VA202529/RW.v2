@@ -300,6 +300,7 @@ export function dutchError(err: unknown): string {
 
 export type SupportReply = { answer: string; links: Array<{ label: string; href: string }> };
 
-export function askSupport(message: string): Promise<SupportReply> {
-  return edgeFunction("ai-gateway", { mode: "CUSTOMER_PUBLIC_AI", message }, { token: SUPABASE_ANON_KEY });
+export function askSupport(message: string, authenticated = false): Promise<SupportReply> {
+  const mode = authenticated ? "CUSTOMER_AUTHENTICATED_AI" : "CUSTOMER_PUBLIC_AI";
+  return edgeFunction("ai-gateway", { mode, message }, authenticated ? undefined : { token: SUPABASE_ANON_KEY });
 }

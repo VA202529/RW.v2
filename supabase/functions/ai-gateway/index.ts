@@ -1,3 +1,5 @@
+import { authUserId } from "../_shared/auth.ts";
+import { CUSTOMER_INTENTS, customerSupport, fallbackCustomerIntent } from "../_shared/ai/tools/customer-support.ts";
 import { supportIntent } from "../_shared/ai/support-intent.ts";
 import { fallbackPublicIntent, PUBLIC_INTENTS, publicSupport } from "../_shared/ai/tools/public-support.ts";
 import { isDateKey } from "../_shared/finance-period.ts";
@@ -21,6 +23,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ code: "INVALID_REQUEST" }, 400, {}, req);
   if (body.mode === "CUSTOMER_PUBLIC_AI") return respondPublic(req, body);
+  if (body.mode === "CUSTOMER_AUTHENTICATED_AI") return respondCustomer(req, body);
 
   const started = Date.now();
   const userId = await requireAdmin(req);
@@ -142,6 +145,36 @@ async function respondPublic(req: Request, body: Record<string, unknown>) {
     return json({ mode: "CUSTOMER_PUBLIC_AI", ...result }, 200, { "cache-control": "no-store" }, req);
   } catch {
     return json({ code: "PUBLIC_SUPPORT_UNAVAILABLE", links: [{ label: "Contact", href: "/contact" }] }, 502, {}, req);
+  }
+}
+
+async function respondCustomer(req: Request, body: Record<string, unknown>) {
+  const keys = new Set(["mode", "message"]);
+  if (!Object.keys(body).every((key) => keys.has(key)) ||
+      typeof body.message !== "string" || !body.message.trim() || body.message.length > 1000) {
+    return json({ code: "INVALID_REQUEST" }, 400, {}, req);
+  }
+  const actor = await authUserId(req);
+  if (!actor) return json({ code: "UNAUTHENTICATED" }, 401, {}, req);
+  const db = serviceClient();
+  try {
+    const { data, error } = await db.rpc("rwcutzz_reserve_ai_request", { p_scope: "CUSTOMER_AUTHENTICATED_AI", p_actor: actor });
+    if (error) throw error;
+    if (data !== true) return json({ code: "AI_LIMIT_REACHED" }, 429, {}, req);
+    const fallback = fallbackCustomerIntent(body.message.toLowerCase());
+    let intent = fallback;
+    try {
+      intent = await supportIntent(body.message, CUSTOMER_INTENTS, fallback, classifierConfig());
+    } catch {
+      // The fixed fallback remains scoped to the authenticated customer.
+    }
+    const result = await customerSupport(db, actor, intent);
+    await db.from("ai_tool_calls").insert({
+      actor_user_id: actor, mode: "CUSTOMER_AUTHENTICATED_AI", tool_name: intent, status: "success",
+    });
+    return json({ mode: "CUSTOMER_AUTHENTICATED_AI", ...result }, 200, { "cache-control": "no-store" }, req);
+  } catch {
+    return json({ code: "CUSTOMER_SUPPORT_UNAVAILABLE" }, 502, {}, req);
   }
 }
 

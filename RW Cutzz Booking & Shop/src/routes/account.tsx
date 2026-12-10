@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SupportAssistant } from "@/components/SupportAssistant";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { EmptyState } from "@/components/EmptyState";
@@ -199,6 +200,8 @@ function Dashboard({ accountId, onSignOut }: { accountId: string; onSignOut: () 
           Uitloggen
         </button>
       </header>
+
+      {accountId !== "demo" && <SupportAssistant authenticated />}
 
       {/* Upcoming */}
       <section>
