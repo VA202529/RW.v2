@@ -14,4 +14,5 @@ Basis `1ca1130`. Werkbranch `codex/rw2-cloud-master-development`. De commit per 
 | M09 | PARTIAL | Uitgebreid dashboard, accountgebonden cache en blokkade op automatische gastkoppeling op e-mail. Historische prijzen zonder snapshot worden als onbekend weergegeven. SQL- en browseracceptatie volgt. |
 | M10 | PARTIAL | Negen reviews op de homepage met gepagineerde toegang tot oudere openbare reviews. Bestaande review-RPC blijft beschikbaar. Browser- en SQL-verificatie volgt. |
 | M11 | PARTIAL | Configureerbare salonfoto uit public en merkplace­holder bij ontbrekend of onleesbaar beeld. Een gebruiksgerechtigde echte foto blijft nodig. |
-| M12, M16–M23 | NOT_STARTED | Vervolg de opgegeven volgorde. |
+| M12 | BLOCKED_EXTERNAL | Geen betrouwbare Touch-Up-records in broncode, fixtures of opgehaalde historie. Read-only cataloguscheck voor Local staat in LOCAL_HANDOFF. Dienst ongewijzigd. |
+| M16–M23 | NOT_STARTED | Vervolg de opgegeven volgorde. |

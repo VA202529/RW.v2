@@ -15,3 +15,29 @@ Beide endpoints vereisen een geverifieerde admin en POST. Ongeldige of gemengde 
 Pas de nieuwe migratie toe vóór uitrol van `mollie-webhook` (met gedeelde finalizer) en `mollie-reconcile`. De combinatie `payments.status = 'paid'` en `provider_status = 'refund_pending'` is de handmatige herstelwachtrij. De afspraak kan `refunded_conflict` tonen terwijl het betaalrecord nog op beoordeling wacht. Controleer het betaalrecord en de werkelijke providerstatus voordat deze herstelactie wordt afgehandeld. Het reconciliatieantwoord telt zulke resultaten in `review_required`.
 
 Herhaal de lokale test met `python scripts/test-m00.py /tmp/rw2-sql.json --current --concurrency --image docker.io/supabase/postgres:17.12.0.006`. De runner gebruikt een wegwerpcontainer zonder netwerk en met cron uit. Test in staging aanvullend gelijktijdige publieke holds en betalingen, vertraagde webhooklevering en tijdelijke provideruitval met een dubbel.
+
+## M09 gastboekingen
+
+De aanmeldtrigger bevestigt eigenaarschap van bestaande gastenhistorie niet langer op basis van een e-mailmatch. Historisch gekoppelde accounts worden niet geherclassificeerd. Een nog niet gekoppelde gast beheert de afspraak via de bestaande unieke beheertoken. Bevestig vóór uitrol de gewenste claimflow. Eenmalige, vervallende tokens moeten aan één boeking en één geauthenticeerd account worden gebonden. De huidige unieke klant-e-mail voorkomt zonder datamodelwijziging een los gast- en accounthistoriekanaal met hetzelfde adres.
+
+## M11 salonfoto
+
+Plaats een door de eigenaar goedgekeurde foto in `RW Cutzz Booking & Shop/public` en stel bijvoorbeeld `VITE_SALON_PHOTO=/images/salon.webp` in. Alleen een pad op dezelfde site wordt gebruikt.
+
+## M12 Touch-Up
+
+De opgehaalde storefrontcode, migraties, cataloguscontracten en fixtures leveren geen betrouwbaar Touch-Up-record op. De opschoningsmigratie op `origin/main` noemt de dienst niet en koppelt de tekst niet aan een service-ID. Naamvariant, beschrijving, prijs, speelduur, aanbetaling en beschikbaarheid zijn onbevestigd. Er is geen cataloguswijziging meegeleverd.
+
+Laat Local op het juiste Supabase-project met een read-only databaseverbinding controleren:
+
+```sql
+begin read only;
+select id, name, description, price_cents, duration_minutes, buffer_minutes,
+       deposit_type, deposit_value, is_active
+from public.services
+where lower(regexp_replace(name, '[^a-zA-Z]', '', 'g')) like '%touchup%'
+order by is_active desc, name, id;
+rollback;
+```
+
+Laat de eigenaar daarna de actuele dienst, aanbetaling en toegestane online beschikbaarheidsregels bevestigen. Deel alleen catalogusvelden zonder klantgegevens.
