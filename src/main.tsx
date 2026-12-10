@@ -1937,9 +1937,14 @@ function AdminAnnouncements() {
   const [body, setBody] = React.useState("");
   const [message, setMessage] = React.useState("");
 
-  async function send() {
-    const { data } = await supabase.functions.invoke("send-broadcast", { body: { title, body } });
-    setMessage(`Verzonden: ${data?.sent ?? 0}, mislukt: ${data?.failed ?? 0}`);
+  async function send(action: "test" | "send") {
+    if (action === "send" && !window.confirm("Deze aankondiging naar klanten met marketingtoestemming versturen?")) return;
+    const { data, error } = await supabase.functions.invoke("send-broadcast", {
+      body: { action, title, body, ...(action === "send" ? { confirm_send: true } : {}) },
+    });
+    setMessage(error
+      ? getErrorMessage(error, "De aankondiging kon niet worden verzonden.")
+      : `Verzonden: ${data?.sent ?? 0}, mislukt: ${data?.failed ?? 0}`);
   }
 
   return (
@@ -1962,7 +1967,8 @@ function AdminAnnouncements() {
           <div className="editor" contentEditable onInput={(event) => setBody(event.currentTarget.innerHTML)}>{body}</div>
           <div className="actions">
             <RefreshButton onClick={() => setMessage("")} />
-            <button className="primary" onClick={() => void send()}>Broadcast versturen</button>
+            <button className="secondary" onClick={() => void send("test")}>Testmail versturen</button>
+            <button className="primary" onClick={() => void send("send")}>Broadcast versturen</button>
           </div>
         </section>
         <section className="adminEditorPanel">
@@ -2093,10 +2099,11 @@ function AdminStats() {
   }
 
   async function sendMonthlyInvoice() {
+    if (!window.confirm("De maandfactuur per e-mail versturen?")) return;
     setInvoiceSending(true);
     setInvoiceMessage("");
     try {
-      const { data, error } = await supabase.functions.invoke("send-monthly-invoice", { body: {} });
+      const { data, error } = await supabase.functions.invoke("send-monthly-invoice", { body: { action: "send", confirm_send: true } });
       if (error || data?.success !== true) {
         throw error ?? new Error(data?.code ?? "SEND_FAILED");
       }
@@ -2259,10 +2266,11 @@ function AdminInvoices() {
   }
 
   async function sendMonthlyInvoice() {
+    if (!window.confirm("De maandfactuur per e-mail versturen?")) return;
     setInvoiceSending(true);
     setInvoiceMessage("");
     try {
-      const { data, error: sendError } = await supabase.functions.invoke("send-monthly-invoice", { body: {} });
+      const { data, error: sendError } = await supabase.functions.invoke("send-monthly-invoice", { body: { action: "send", confirm_send: true } });
       if (sendError || data?.success !== true) throw sendError ?? new Error(data?.code ?? "SEND_FAILED");
       setInvoiceMessage(`Maandfactuur verstuurd voor ${data.period_label}.`);
       await load(true);

@@ -1,3 +1,4 @@
+import { adminMailAction } from "../_shared/admin-mail-action.ts";
 import { requireAdmin } from "../_shared/auth.ts";
 import { sendTransactionalEmail } from "../_shared/email.ts";
 import { handleOptions, noStoreJson } from "../_shared/http.ts";
@@ -28,12 +29,15 @@ function sumPaidPayments(payments: Array<{ status?: string; amount_cents?: numbe
 Deno.serve(async (req) => {
   const options = handleOptions(req);
   if (options) return options;
+  if (req.method !== "POST") return noStoreJson({ code: "METHOD_NOT_ALLOWED" }, 405, req);
 
   const userId = await requireAdmin(req);
   if (!userId) return noStoreJson({ code: "FORBIDDEN" }, 403, req);
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
+    const action = adminMailAction(body, "invoice");
+    if (!action) return noStoreJson({ code: "INVALID_ACTION" }, 400, req);
     const now = new Date();
     const { start, end } = monthRange(now);
     const supabase = serviceClient();
@@ -60,7 +64,7 @@ Deno.serve(async (req) => {
     };
 
     const recipients = ["Chanoroch@outlook.com", "info@geheeldigitaal.nl"];
-    if (body?.preview === true) {
+    if (action === "preview") {
       return noStoreJson({
         status: 200,
         can_send: recipients.length > 0,

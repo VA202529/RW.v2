@@ -1,3 +1,4 @@
+import { adminMailAction } from "../_shared/admin-mail-action.ts";
 import React from "npm:react@18.3.1";
 import { Resend } from "npm:resend@4.1.2";
 import { render } from "npm:@react-email/render@1.0.5";
@@ -9,26 +10,46 @@ import { announcement } from "../_shared/emails/announcement.tsx";
 Deno.serve(async (req) => {
   const options = handleOptions(req);
   if (options) return options;
+  if (req.method !== "POST") return json({ code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "POST, OPTIONS" }, req);
   const userId = await requireAdmin(req);
   if (!userId) return json({ code: "FORBIDDEN" }, 403, {}, req);
   try {
-    const { title, body, preview } = await req.json();
-    const supabase = serviceClient();
-    const { data: prepared, error } = await supabase.rpc("wp3_broadcast_recipients", {
-      p_auth_user_id: userId,
-      p_title: title,
-      p_body: body,
-    });
-    if (error) throw error;
-    const recipients = prepared.recipients ?? [];
+    const input = await req.json().catch(() => null);
+    const action = adminMailAction(input, "broadcast");
+    if (!action) return json({ code: "INVALID_ACTION" }, 400, {}, req);
+    const { title, body } = input;
+    if (typeof title !== "string" || !title.trim() || typeof body !== "string" || !body.trim()) {
+      return json({ code: "INVALID_MESSAGE" }, 400, {}, req);
+    }
     const rendered = announcement({ title, body });
-    if (preview === true) {
+    if (action === "test") {
+      const to = Deno.env.get("RW_BROADCAST_TEST_EMAIL")?.trim();
+      const from = Deno.env.get("RESEND_FROM_EMAIL");
+      const key = Deno.env.get("RESEND_API_KEY");
+      if (!from || !key || !to || !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to)) {
+        return json({ code: "MISSING_TEST_EMAIL_CONFIG" }, 409, {}, req);
+      }
+      const html = await render(React.createElement(React.Fragment, null, rendered.html));
+      const { error } = await new Resend(key).emails.send({
+        from, to: [to], subject: "[TEST] " + rendered.subject, html, text: rendered.text,
+      });
+      return error
+        ? json({ code: "TEST_EMAIL_FAILED" }, 502, {}, req)
+        : json({ sent: 1, failed: 0, test: true }, 200, {}, req);
+    }
+    const supabase = serviceClient();
+    if (action === "preview") {
+      const { count, error } = await supabase.from("notification_prefs")
+        .select("customer_id,customers!inner(id)", { count: "exact", head: true })
+        .eq("marketing_email_opt_in", true)
+        .is("customers.anonymized_at", null);
+      if (error || count === null) return json({ code: "RECIPIENT_COUNT_UNAVAILABLE" }, 502, {}, req);
       return json({
         status: 200,
-        can_send: recipients.length > 0,
+        can_send: count > 0,
         channel: "email",
         audience: "marketing_email_opt_in",
-        recipient_count: recipients.length,
+        recipient_count: count,
         excluded_recipients: "unknown",
         message_preview: {
           subject: rendered.subject,
@@ -36,7 +57,7 @@ Deno.serve(async (req) => {
           title,
           body,
         },
-        warnings: recipients.length ? [] : ["NO_RECIPIENTS"],
+        warnings: count ? [] : ["NO_RECIPIENTS"],
         side_effects_on_preview: {
           broadcast_sent: false,
           message_log_written: false,
@@ -44,6 +65,16 @@ Deno.serve(async (req) => {
         },
       }, 200, {}, req);
     }
+    const { data: prepared, error } = await supabase.rpc("wp3_broadcast_recipients", {
+      p_auth_user_id: userId,
+      p_title: title,
+      p_body: body,
+    });
+    if (error) throw error;
+    if (!prepared || prepared.status !== 200 || !Array.isArray(prepared.recipients)) {
+      return json({ code: "INVALID_RECIPIENT_RESPONSE" }, 502, {}, req);
+    }
+    const recipients = prepared.recipients;
     const from = Deno.env.get("RESEND_FROM_EMAIL");
     const key = Deno.env.get("RESEND_API_KEY");
     if (!from || !key) return json({ code: "MISSING_EMAIL_CONFIG" }, 500, {}, req);

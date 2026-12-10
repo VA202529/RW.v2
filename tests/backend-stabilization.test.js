@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
+import { adminMailAction } from '../supabase/functions/_shared/admin-mail-action.ts';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 // Execute the actual handler/helper source, replacing only its external dependencies.
@@ -175,17 +176,17 @@ test('MOCK: maintenance functions reject browser credentials before database acc
 test('MOCK: broadcast logs real provider ids from the Resend batch response', async () => {
   let logged;
   const handler = execute('send-broadcast/index.ts', {
-    requireAdmin: async () => 'admin', handleOptions: () => null, json: (data, status = 200) => Response.json(data, { status }),
+    adminMailAction, requireAdmin: async () => 'admin', handleOptions: () => null, json: (data, status = 200) => Response.json(data, { status }),
     React: { createElement: () => ({}), Fragment: 'fragment' }, render: async () => '<html/>',
     announcement: () => ({ subject: 'Test', html: {}, text: 'Test' }),
     Deno: { env: { get: () => 'test-only' }, serve(fn) { this.handler = fn; } },
     serviceClient: () => ({ async rpc(name, args) {
-      if (name === 'wp3_broadcast_recipients') return { data: { recipients: [{ customer_id: 'c', email: 'test@example.invalid' }] }, error: null };
+      if (name === 'wp3_broadcast_recipients') return { data: { status: 200, recipients: [{ customer_id: 'c', email: 'test@example.invalid' }] }, error: null };
       logged = args.p_results; return { data: {}, error: null };
     } }),
     Resend: class { batch = { send: async () => ({ data: { data: [{ id: 'provider-id' }] }, error: null }) }; },
   }, 'Deno');
-  const response = await handler.handler(request({ title: 'Test', body: 'Test' }));
+  const response = await handler.handler(request({ action: 'send', confirm_send: true, title: 'Test', body: 'Test' }));
   assert.equal(response.status, 200);
   assert.equal(logged[0].provider_message_id, 'provider-id');
 });
