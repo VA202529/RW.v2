@@ -68,7 +68,7 @@ type Action =
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case "set_service":
-      return { ...state, service_id: action.id };
+      return { ...state, service_id: action.id, slot: state.service_id === action.id ? state.slot : undefined };
     case "next":
       return { ...state, step: Math.min(4, state.step + 1) as State["step"] };
     case "back":
@@ -76,7 +76,7 @@ function reducer(state: State, action: Action): State {
     case "set_date":
       return { ...state, date: action.d, slot: undefined };
     case "set_slot":
-      return { ...state, slot: action.s };
+      return { ...state, slot: action.s, step: 3 };
     case "set_guest":
       return { ...state, guest: action.g, turnstile: action.t };
     case "hold":
@@ -102,13 +102,14 @@ function holdDeadline(expiresAt: string, serverNow: string) {
 function Boeken() {
   const search = Route.useSearch();
   const nav = useNavigate();
-  const { data: services = [] } = useQuery({ queryKey: ["services"], queryFn: getServices });
+  const servicesQuery = useQuery({ queryKey: ["services"], queryFn: getServices });
+  const services = servicesQuery.data ?? [];
   const { data: bookingStatus, isLoading: bookingStatusLoading } = useQuery({ queryKey: ["booking-status"], queryFn: getBookingStatus });
 
   const [state, dispatch] = useReducer(reducer, {
     step: 1,
     service_id: search.service,
-    date: new Date().toISOString().slice(0, 10),
+    date: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" }).format(new Date()),
   });
 
   const [restoring, setRestoring] = useState(true);
@@ -190,7 +191,14 @@ function Boeken() {
           </ol>
 
           {restoring && <p role="status">Reservering controleren…</p>}
-          {!restoring && state.step === 1 && (
+          {!restoring && servicesQuery.isPending && <p role="status">Diensten laden…</p>}
+          {!restoring && servicesQuery.isError && (
+            <div role="alert">
+              <p>De diensten konden niet worden geladen.</p>
+              <button type="button" onClick={() => void servicesQuery.refetch()}>Opnieuw proberen</button>
+            </div>
+          )}
+          {!restoring && !servicesQuery.isPending && !servicesQuery.isError && state.step === 1 && (
             <Step1
               services={services}
               value={state.service_id}
@@ -346,7 +354,7 @@ function Step2({
   onNext: () => void;
 }) {
   const [monthCursor, setMonthCursor] = useState(() => {
-    const d = new Date(date);
+    const d = new Date(`${date}T12:00:00`);
     d.setDate(1);
     d.setHours(0, 0, 0, 0);
     return d;
@@ -366,7 +374,7 @@ function Step2({
     return Array.from({ length: 42 }, (_, i) => addDays(start, i));
   }, [monthCursor]);
 
-  const { data: slots = [], isLoading } = useQuery({
+  const { data: slots = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["slots", serviceId, date],
     queryFn: () => getSlots({ service_id: serviceId, from: date, to: date }),
   });
@@ -422,7 +430,7 @@ function Step2({
           </div>
           <div className="grid grid-cols-7 gap-1">
             {calendarCells.map((d) => {
-              const key = d.toISOString().slice(0, 10);
+              const key = format(d, "yyyy-MM-dd");
               const active = key === date;
               const past = d < today;
               const otherMonth = d.getMonth() !== monthCursor.getMonth();
@@ -446,6 +454,18 @@ function Step2({
             })}
           </div>
         </div>
+      <div className="flex justify-between gap-3 pt-4">
+        <button onClick={onBack} className="text-xs font-bold uppercase tracking-widest min-h-11">
+          ← Terug
+        </button>
+        <button
+          onClick={onNext}
+          disabled={!slot || !slots.includes(slot) || isLoading || isError}
+          className="bg-brand-accent text-white px-6 py-3 text-xs font-bold uppercase tracking-widest rounded disabled:opacity-40 hover:glow-accent transition"
+        >
+          Volgende →
+        </button>
+      </div>
       </div>
 
       <div className="min-w-0">
@@ -453,11 +473,16 @@ function Step2({
           <p className="text-xs uppercase tracking-widest text-brand-muted">Tijd</p>
           {slot && (
             <span className="text-xs text-brand-muted">
-              {format(new Date(date), "EEEE d MMMM", { locale: nl })}
+              {format(new Date(`${date}T12:00:00`), "EEEE d MMMM", { locale: nl })}
             </span>
           )}
         </div>
-        {isLoading ? (
+        {isError ? (
+          <div role="alert">
+            <p>De beschikbare tijden konden niet worden geladen.</p>
+            <button type="button" onClick={() => void refetch()}>Opnieuw proberen</button>
+          </div>
+        ) : isLoading ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {Array.from({ length: 12 }).map((_, i) => (
               <div key={i} className="h-11 bg-brand-surface animate-pulse rounded" />
@@ -480,7 +505,7 @@ function Step2({
                       : "bg-brand-surface border-brand-text/10 hover:border-brand-accent/40"
                   }`}
                 >
-                  {format(new Date(s), "HH:mm")}
+                  {new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam" }).format(new Date(s))}
                 </button>
               );
             })}
@@ -488,18 +513,7 @@ function Step2({
         )}
       </div>
 
-      <div className="flex justify-between gap-3 pt-4 lg:col-span-2">
-        <button onClick={onBack} className="text-xs font-bold uppercase tracking-widest min-h-11">
-          ← Terug
-        </button>
-        <button
-          onClick={onNext}
-          disabled={!slot}
-          className="bg-brand-accent text-white px-6 py-3 text-xs font-bold uppercase tracking-widest rounded disabled:opacity-40 hover:glow-accent transition"
-        >
-          Volgende →
-        </button>
-      </div>
+
     </div>
   );
 }
@@ -515,7 +529,7 @@ function Step3({
   return (
     <div className="grid gap-6">
       <GuestForm
-        submitLabel="Bevestig & betaal →"
+        submitLabel={submitting ? "Reservering aanmaken…" : "Bevestig & betaal →"}
         disabled={submitting}
         onSubmit={async (g, t) => {
           setSubmitting(true);
@@ -528,6 +542,7 @@ function Step3({
       </p>
       <button
         onClick={onBack}
+        disabled={submitting}
         className="text-xs font-bold uppercase tracking-widest text-left min-h-11"
       >
         ← Terug
