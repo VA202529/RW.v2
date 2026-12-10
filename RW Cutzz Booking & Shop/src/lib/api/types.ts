@@ -79,6 +79,7 @@ export type AccountData = {
 };
 
 export type ManageBookingSummary = {
+  receipt?: { id: string; paid_at: string; amount_cents: number } | null;
   status: number;
   booking_id: string;
   service_id: string;

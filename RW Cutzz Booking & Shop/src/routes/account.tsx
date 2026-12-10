@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { StarRating } from "@/components/StarRating";
 import {
   getAccountData,
+  getBookingSummary,
   cancelBooking,
   cancelOrder,
   updateNotificationPrefs,
@@ -17,6 +18,8 @@ import {
 } from "@/lib/api/client";
 import { euros, dutchDate, dutchDateShort } from "@/lib/format";
 import { useMockAuth } from "@/lib/auth";
+import { bookingReceipt } from "@/lib/booking-receipt";
+import { downloadFile } from "@/lib/download";
 import { routeHead } from "@/seo/metadata";
 
 export const Route = createFileRoute("/account")({
@@ -29,6 +32,27 @@ export const Route = createFileRoute("/account")({
     }),
   component: Account,
 });
+
+function ReceiptButton({ bookingId }: { bookingId: string }) {
+  const [loading, setLoading] = useState(false);
+  return (
+    <button type="button" disabled={loading} className="min-h-11 rounded border border-brand-text/20 px-3 text-xs" onClick={async () => {
+      setLoading(true);
+      try {
+        const booking = await getBookingSummary({ booking_id: bookingId });
+        if (booking.booking_id !== bookingId || !booking.receipt) {
+          toast.info("Voor deze afspraak is geen betaalbewijs beschikbaar.");
+          return;
+        }
+        downloadFile("rw-cutzz-betaalbewijs.txt", bookingReceipt(booking), "text/plain;charset=utf-8");
+      } catch {
+        toast.error("Het betaalbewijs kon niet worden opgehaald.");
+      } finally {
+        setLoading(false);
+      }
+    }}>{loading ? "Betaalbewijs ophalen…" : "Betaalbewijs"}</button>
+  );
+}
 
 function Account() {
   const { signedIn, signIn, signOut, sendMagicLink, hasBackend } = useMockAuth();
@@ -195,6 +219,7 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
                   </p>
                 </div>
                 <div className="grid grid-cols-2 sm:flex gap-2">
+                  <ReceiptButton bookingId={b.id} />
                   <button
                     onClick={() => (window.location.href = `/annuleer?booking=${encodeURIComponent(b.id)}`)}
                     className="min-h-11 rounded border border-brand-text/20 px-3 py-2 text-[10px] font-bold uppercase tracking-widest hover:border-brand-accent hover:text-brand-accent transition"
@@ -259,6 +284,7 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
                   <span className="text-[10px] uppercase tracking-widest text-brand-muted">
                     {bookingStatusLabel(b.status)}
                   </span>
+                  <ReceiptButton bookingId={b.id} />
                   {b.status === "confirmed" && !b.has_review && (
                     <button
                       onClick={() => (window.location.href = `/review/${b.id}?token=demo`)}

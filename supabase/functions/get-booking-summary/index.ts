@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
 
     const { data: payment, error: paymentError } = await supabase
       .from("payments")
-      .select("amount_cents,status,payment_provider,mollie_payment_id,stripe_payment_intent_id")
+      .select("id,amount_cents,status,provider_status,paid_at,payment_provider,mollie_payment_id,stripe_payment_intent_id")
       .eq("booking_id", bookingId)
       .in("status", ["paid", "refunded", "partially_refunded"])
       .order("created_at", { ascending: false })
@@ -71,9 +71,21 @@ Deno.serve(async (req) => {
     const active = booking.status === "confirmed";
     const priceCents = Number(service?.price_cents ?? 0);
     const depositCents = Number(booking.deposit_cents ?? 0);
+    const verifiedProviderPayment = payment?.payment_provider === "mollie"
+      ? Boolean(payment.mollie_payment_id)
+      : payment?.payment_provider === "stripe" && Boolean(payment.stripe_payment_intent_id);
+    const receipt = authAllowed && payment?.status === "paid" && payment.provider_status !== "refund_pending" &&
+        verifiedProviderPayment && payment.paid_at
+      ? {
+        id: payment.id,
+        paid_at: payment.paid_at,
+        amount_cents: payment.amount_cents,
+      }
+      : null;
     return noStoreJson({
       status: 200,
       booking_id: booking.id,
+      receipt,
       service_id: booking.service_id,
       service_name: service?.name ?? "Afspraak",
       starts_at: booking.starts_at,
