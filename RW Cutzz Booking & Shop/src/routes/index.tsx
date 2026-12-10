@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
+  const [salonPhotoError, setSalonPhotoError] = useState(false);
   const { data: services = [] } = useQuery({ queryKey: ["services"], queryFn: getServices });
   const reviewPages = useInfiniteQuery({
     queryKey: ["public-review-pages"],
@@ -148,9 +150,15 @@ function Home() {
       {/* Over ons */}
       <section className="py-16 md:py-20 px-5 sm:px-6 bg-brand-surface border-y border-brand-text/10">
         <div className="max-w-7xl mx-auto grid md:grid-cols-2 gap-12 items-center">
-          <div className="aspect-[4/3] bg-brand-dark rounded flex items-center justify-center text-white/40 text-sm">
-            [ Foto van de zaak ]
-          </div>
+          {businessConfig.salonPhoto && !salonPhotoError ? (
+            <img src={businessConfig.salonPhoto} alt="De salon van RW CUTZZ" width="800" height="600"
+              loading="lazy" decoding="async" onError={() => setSalonPhotoError(true)}
+              className="aspect-[4/3] w-full rounded-lg object-cover" />
+          ) : (
+            <div aria-hidden="true" className="grid aspect-[4/3] place-items-center rounded-lg border border-white/10 bg-brand-dark">
+              <span className="font-display text-center text-[clamp(2rem,7vw,5rem)] font-extrabold tracking-tighter text-white">RW CUTZZ</span>
+            </div>
+          )}
           <div>
             <h2 className="font-display font-extrabold tracking-tight mb-4 text-[clamp(1.75rem,6vw,2.5rem)]">
               Over RW CUTZZ

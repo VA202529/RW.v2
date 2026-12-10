@@ -9,6 +9,8 @@ const websiteUrl = (
   "https://rwcutzz.com"
 ).replace(/\/$/, "");
 
+const salonPhoto = (env.VITE_SALON_PHOTO as string | undefined)?.trim();
+
 export const businessConfig = {
   businessName: "RW CUTZZ",
   alternateName: "RWCUTZZ",
@@ -42,6 +44,7 @@ export const businessConfig = {
     tiktok: (env.VITE_TIKTOK_URL as string | undefined) ?? "",
     snapchat: (env.VITE_SNAPCHAT_URL as string | undefined) ?? "",
   },
+  salonPhoto: salonPhoto?.startsWith("/") && !salonPhoto.startsWith("//") ? salonPhoto : undefined,
   openingHours: (env.VITE_OPENING_HOURS as string | undefined) ?? "",
   seo: {
     defaultTitle: "RW CUTZZ | Kapper & Barbershop in Amsterdam-Noord",
