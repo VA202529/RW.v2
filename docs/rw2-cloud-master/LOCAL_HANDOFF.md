@@ -41,3 +41,7 @@ rollback;
 ```
 
 Laat de eigenaar daarna de actuele dienst, aanbetaling en toegestane online beschikbaarheidsregels bevestigen. Deel alleen catalogusvelden zonder klantgegevens.
+
+## M16 herinneringen
+
+RWReplit gebruikt `admin-system-settings` met `action: "get_booking_reminders"` of `action: "set_booking_reminders"` en bij opslaan `reminders: { enabled: true, offset_minutes: [1440, 180] }`. Admin-auth is verplicht. Tel dagen × 1440, uren × 60 en minuten op per herinnering. De API accepteert 1–10 unieke gehele intervallen van 1–10080 minuten. Laat de eigenaar het schema inschakelen na stagingacceptatie. De migratie begint met 1440 minuten en uitgeschakelde verzending, schakelt de oudere 48-uurs- en drie-uurscron uit en registreert de nieuwe pg_cron-taak. Rol `send-due-emails` en `admin-system-settings` uit met die migratie. Test een providerretry en de actuele instellingen vóór activering. De wachtrij stopt na tien pogingen of twintig uur en levert uitsluitend via e-mail.

@@ -1,3 +1,4 @@
+import { booking_reminder } from "./emails/booking_reminder.tsx";
 import { Resend } from "npm:resend@4.1.2";
 import { renderToStaticMarkup } from "npm:react-dom@18.3.1/server";
 import { serviceClient } from "./supabase.ts";
@@ -21,6 +22,7 @@ import { owner_failure_alert } from "./emails/owner_failure_alert.tsx";
 const templates: Record<string, (data: Record<string, any>) => any> = {
   booking_confirmation,
   booking_reminder_48h,
+  booking_reminder,
   booking_reminder_3h,
   booking_cancelled,
   booking_rescheduled,
@@ -44,6 +46,7 @@ export async function sendTransactionalEmail(input: {
   customer_id?: string;
   booking_id?: string;
   order_id?: string;
+  idempotency_key?: string;
 }) {
   if (!input.to?.trim()) return { ok: true, skipped: true, reason: "no_recipient" };
   const supabase = serviceClient();
@@ -66,7 +69,7 @@ export async function sendTransactionalEmail(input: {
     html,
     text: rendered.text,
     attachments: rendered.attachments,
-  });
+  }, input.idempotency_key ? { idempotencyKey: input.idempotency_key } : undefined);
 
   if (error) {
     console.error(error);
