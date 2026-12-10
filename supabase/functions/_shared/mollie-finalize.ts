@@ -1,10 +1,10 @@
-import { decryptToken, readMollieToken } from "./crypto.ts";
+import { decryptToken } from "./crypto.ts";
 import { sendAdminBookingNotificationOnce, sendOwnerFailureAlertOnce, sendTransactionalEmail } from "./email.ts";
 import { mollieMode, mollieRequest, mollieValueToCents, type MolliePayment } from "./mollie.ts";
 import { serviceClient } from "./supabase.ts";
 import { bodyComponent, cents, dateParts, firstName, sendWhatsAppTemplate } from "./whatsapp.ts";
 
-const MOLLIE_TOKEN_ID = "barberflow-rwcutzz";
+import { getMollieAccessToken } from "./mollie-access.ts";
 
 export type MollieFinalizeResult = {
   action: string;
@@ -53,34 +53,6 @@ export async function processMolliePaymentById(
   }
 
   return { action: result?.action ?? "unknown", bookingId: stored.booking_id };
-}
-
-async function getMollieAccessToken(supabase: ReturnType<typeof serviceClient>) {
-  const { data, error } = await supabase
-    .from("mollie_tokens")
-    .select("access_token,expires_at")
-    .eq("id", MOLLIE_TOKEN_ID)
-    .single();
-  if (error || !data?.access_token) throw error ?? new Error("Mollie OAuth token is not connected");
-  const expiresAtMs = Number(data.expires_at);
-  if (!Number.isFinite(expiresAtMs)) throw new Error("Invalid Mollie token expiry");
-  if (expiresAtMs <= Date.now() + 5 * 60_000) {
-    await refreshMollieToken();
-    return await getMollieAccessToken(supabase);
-  }
-  return readMollieToken(data.access_token);
-}
-
-async function refreshMollieToken() {
-  const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase configuration for Mollie token refresh");
-
-  const response = await fetch(`${supabaseUrl}/functions/v1/mollie-token-refresh`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${serviceRoleKey}`, "Content-Type": "application/json" },
-  });
-  if (!response.ok) throw new Error(`Mollie token refresh function failed ${response.status}: ${await response.text()}`);
 }
 
 async function sendConfirmationIfNeeded(supabase: ReturnType<typeof serviceClient>, bookingId: string) {
