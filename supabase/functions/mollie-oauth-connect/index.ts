@@ -3,7 +3,7 @@ import { requireAdmin } from "../_shared/auth.ts";
 import { json } from "../_shared/http.ts";
 
 const AUTHORIZE_URL = "https://my.mollie.com/oauth2/authorize";
-const SCOPES = "payments.read payments.write organizations.read profiles.read";
+const SCOPES = "payments.read payments.write organizations.read profiles.read settlements.read refunds.read";
 
 Deno.serve(async (req) => {
   let step = "init";

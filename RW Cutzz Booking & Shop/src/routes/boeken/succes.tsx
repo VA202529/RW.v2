@@ -6,6 +6,10 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { getBookingSummary } from "@/lib/api/client";
 import { bookingReturnState } from "@/lib/booking-return";
+import { bookingCalendar } from "@/lib/booking-calendar";
+import { downloadFile } from "@/lib/download";
+import { businessConfig, formatActiveAddress } from "@/config/business";
+import { euros } from "@/lib/format";
 import { routeHead } from "@/seo/metadata";
 
 export const Route = createFileRoute("/boeken/succes")({
@@ -80,7 +84,7 @@ function InstallPromptBanner() {
       <button
         type="button"
         onClick={promptInstall}
-        className="mt-4 w-full bg-brand-accent px-5 py-3 text-xs font-bold uppercase tracking-widest text-white transition hover:glow-accent sm:w-auto"
+        className="mt-4 min-h-11 border border-brand-text/20 px-5 py-2 text-xs font-semibold"
       >
         Zet RW CUTZZ op je beginscherm
       </button>
@@ -114,6 +118,9 @@ function Success() {
     ? isPending ? "checking" : bookingReturnState(data)
     : "unknown";
   const confirmed = state === "confirmed" || state === "confirmed-no-deposit";
+  const location = businessConfig.businessName + ", " + formatActiveAddress();
+  const appointmentDate = new Intl.DateTimeFormat("nl-NL", { dateStyle: "long", timeZone: "Europe/Amsterdam" });
+  const appointmentTime = new Intl.DateTimeFormat("nl-NL", { timeStyle: "short", timeZone: "Europe/Amsterdam" });
   const titles = {
     checking: "Afspraak wordt gecontroleerd",
     confirmed: "Afspraak bevestigd",
@@ -139,6 +146,25 @@ function Success() {
           <p className="text-brand-muted mb-8">
             {confirmed ? "Bekijk je afspraakgegevens in je account." : "Controleer je afspraakstatus opnieuw als je betaling nog wordt verwerkt."}
           </p>
+          {confirmed && data && (
+            <section aria-label="Afspraakgegevens" className="mb-6 rounded-lg border border-brand-text/15 bg-brand-surface p-5 text-left">
+              <h2 className="font-display text-xl font-bold">{data.service_name}</h2>
+              <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-[auto_1fr]">
+                <dt>Datum</dt><dd>{appointmentDate.format(new Date(data.starts_at))}</dd>
+                <dt>Tijd</dt><dd>{appointmentTime.format(new Date(data.starts_at))}–{appointmentTime.format(new Date(data.ends_at))} ({data.duration_minutes} min)</dd>
+                <dt>Locatie</dt><dd><a className="underline" href={businessConfig.activeLocation.mapsUrl}>{location}</a></dd>
+                <dt>Afspraakstatus</dt><dd>Bevestigd</dd>
+                <dt>Betaalstatus</dt><dd>{state === "confirmed" ? `Betaald: ${euros(data.paid_deposit_cents)}` : "Geen aanbetaling vereist"}</dd>
+              </dl>
+              <button type="button" className="mt-4 min-h-11 rounded border px-4" onClick={() => {
+                downloadFile("rw-cutzz-afspraak.ics", bookingCalendar({
+                  id: data.booking_id, startsAt: data.starts_at, endsAt: data.ends_at,
+                  service: data.service_name, location,
+                }), "text/calendar;charset=utf-8");
+              }}>Zet in mijn agenda</button>
+              <p className="mt-2 text-xs text-brand-muted">Download het agendabestand en open het in je agenda.</p>
+            </section>
+          )}
           <div className="flex flex-wrap gap-3 justify-center">
             {valid && !confirmed && state !== "checking" && (
               <button type="button" className="border border-brand-text/20 px-6 py-3" onClick={() => void refetch()}>
@@ -152,10 +178,7 @@ function Success() {
               Bekijk je afspraken
             </Link>
           </div>
-          <p className="mt-10 text-xs text-brand-muted">
-            💡 Tip: zet RW CUTZZ op je beginscherm voor sneller boeken.
-          </p>
-          <InstallPromptBanner />
+          {confirmed && <InstallPromptBanner />}
         </div>
       </section>
       <SiteFooter />

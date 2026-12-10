@@ -19,6 +19,7 @@ export type Product = {
 };
 
 export type Review = {
+  id?: string;
   rating: number;
   body: string;
   first_name: string;
@@ -36,22 +37,22 @@ export type Guest = {
   terms_accepted: true;
 };
 
-export type UpcomingBooking = {
+export type AccountBooking = {
   id: string;
   service_name: string;
   starts_at: string;
+  ends_at: string;
   deposit_cents: number;
-  remaining_cents: number;
+  total_cents: number | null;
+  remaining_cents: number | null;
+  payment_amount_cents: number | null;
+  payment_status: string | null;
+  paid_at: string | null;
   status: string;
 };
 
-export type PastBooking = {
-  id: string;
-  service_name: string;
-  starts_at: string;
-  status: "confirmed" | "completed" | "cancelled" | "no_show" | "superseded";
-  has_review: boolean;
-};
+export type UpcomingBooking = AccountBooking;
+export type PastBooking = AccountBooking & { has_review: boolean };
 
 export type OrderSummary = {
   id: string;
@@ -79,6 +80,7 @@ export type AccountData = {
 };
 
 export type ManageBookingSummary = {
+  receipt?: { id: string; paid_at: string; amount_cents: number; remaining_cents: number | null } | null;
   status: number;
   booking_id: string;
   service_id: string;
@@ -90,6 +92,8 @@ export type ManageBookingSummary = {
   deposit_cents: number;
   remaining_cents: number;
   paid_deposit_cents: number;
+  expires_at?: string | null;
+  server_now?: string;
   checkout_state?: "required" | "pending" | "paid" | "failed" | "canceled" | "expired" | "refunded";
   payment_provider?: "stripe" | "mollie" | "credit" | null;
   payment_status?: "pending" | "paid" | "refunded" | "partially_refunded" | "failed" | null;

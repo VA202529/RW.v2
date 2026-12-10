@@ -33,6 +33,9 @@ export function bodyComponent(values: Array<string | number | null | undefined>)
 }
 
 export async function sendWhatsAppTemplate(input: WhatsAppInput) {
+  if (Deno.env.get("RW_WHATSAPP_ENABLED") !== "true") {
+    return { status: "skipped", reason: "whatsapp_paused" };
+  }
   const token = Deno.env.get("META_WA_TOKEN") ?? "";
   if (!token) {
     console.log({ skipped: "META_WA_TOKEN not set", template: input.template_name });

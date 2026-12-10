@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
       p_full_name: body.guest?.full_name,
       p_email: body.guest?.email,
       p_phone_e164: body.guest?.phone_e164 ?? null,
-      p_whatsapp_opt_in: body.guest?.whatsapp_opt_in ?? false,
+      p_whatsapp_opt_in: false,
       p_marketing_email_opt_in: body.guest?.marketing_email_opt_in ?? false,
       p_terms_accepted: body.guest?.terms_accepted === true,
       p_ip: ip,

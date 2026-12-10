@@ -13,4 +13,5 @@ export const ADMIN_AI_ALLOWED_TOOLS = new Set([
   "get_services",
   "get_business_hours",
   "get_planning_range",
+  "get_week_received",
 ]);

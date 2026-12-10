@@ -88,7 +88,7 @@ export async function createBookingHold(args: {
   starts_at: string;
   guest: Guest;
   turnstile_token: string;
-}): Promise<{ booking_id: string; cancel_token: string; expires_at: string }> {
+}): Promise<{ booking_id: string; cancel_token: string; expires_at: string; server_now: string; deposit_cents: number }> {
   if (!HAS_BACKEND) {
     throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
   }
@@ -177,6 +177,11 @@ export async function getPublicReviews(): Promise<Review[]> {
   return data.reviews;
 }
 
+export async function getPublicReviewPage(offset: number): Promise<{ reviews: Review[]; next_offset: number | null }> {
+  if (!HAS_BACKEND) throw new ApiError("Geen backend geconfigureerd.", { code: "NO_BACKEND" });
+  return edgeFunction("get-public-reviews", { offset });
+}
+
 export async function getBookingSummary(args: {
   booking_id: string;
   cancellation_token?: string;
@@ -252,7 +257,7 @@ export async function rescheduleBooking(args: {
 }
 
 export async function updateNotificationPrefs(args: {
-  whatsapp_opt_in: boolean;
+  whatsapp_opt_in?: boolean;
   marketing_email_opt_in: boolean;
 }): Promise<void> {
   if (!HAS_BACKEND) return;
@@ -291,4 +296,11 @@ export function dutchError(err: unknown): string {
     if (err.status === 429) return "Even wachten — te veel verzoeken. Probeer het zo opnieuw.";
   }
   return "Er ging iets mis. Probeer het opnieuw.";
+}
+
+export type SupportReply = { answer: string; links: Array<{ label: string; href: string }> };
+
+export function askSupport(message: string, authenticated = false): Promise<SupportReply> {
+  const mode = authenticated ? "CUSTOMER_AUTHENTICATED_AI" : "CUSTOMER_PUBLIC_AI";
+  return edgeFunction("ai-gateway", { mode, message }, authenticated ? undefined : { token: SUPABASE_ANON_KEY });
 }

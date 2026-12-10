@@ -18,7 +18,11 @@ export function SiteHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
+    <>
     <header className="fixed top-0 w-full z-40 border-b border-brand-text/10 bg-brand-bg/85 backdrop-blur-md">
+      <a href="#site-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-50 focus:rounded focus:bg-brand-bg focus:px-4 focus:py-3">
+        Naar de inhoud
+      </a>
       <div className="max-w-7xl mx-auto px-5 sm:px-6 md:px-8 gap-3 md:gap-4 h-16 md:h-[4.5rem] lg:h-20 flex items-center justify-between">
         <Link
           to="/"
@@ -27,11 +31,12 @@ export function SiteHeader() {
           RW <span className="text-brand-accent">CUTZZ</span>
         </Link>
 
-        <nav className="hidden md:flex gap-4 lg:gap-5 xl:gap-8 text-[11px] lg:text-xs xl:text-sm whitespace-nowrap font-medium tracking-widest uppercase">
+        <nav aria-label="Hoofdnavigatie" className="hidden md:flex gap-4 lg:gap-5 xl:gap-8 text-[11px] lg:text-xs xl:text-sm whitespace-nowrap font-medium tracking-widest uppercase">
           {links.map((l) => (
             <Link
               key={l.to}
               to={l.to}
+              aria-current={pathname === l.to ? "page" : undefined}
               className={`hover:text-brand-accent transition-colors ${
                 pathname === l.to ? "text-brand-accent" : ""
               }`}
@@ -67,14 +72,14 @@ export function SiteHeader() {
           >
             Boek nu
           </Link>
-          <button onClick={() => setOpen((v) => !v)} className="md:hidden p-2" aria-label="Menu">
+          <button onClick={() => setOpen((v) => !v)} className="md:hidden p-2" aria-label="Menu" aria-expanded={open} aria-controls="mobile-site-menu">
             {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
       {open && (
-        <div className="md:hidden border-t border-brand-text/10 bg-brand-surface">
+        <nav id="mobile-site-menu" aria-label="Mobiele hoofdnavigatie" className="md:hidden border-t border-brand-text/10 bg-brand-surface">
           <div className="flex flex-col p-4 gap-3">
             {links.map((l) => (
               <Link
@@ -94,8 +99,10 @@ export function SiteHeader() {
               Boek nu
             </Link>
           </div>
-        </div>
+        </nav>
       )}
     </header>
+    <div id="site-content" tabIndex={-1} aria-label="Begin van de pagina-inhoud" className="scroll-mt-24" />
+    </>
   );
 }

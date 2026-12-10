@@ -13,6 +13,7 @@ Deno.serve(async (req) => {
   const results = {
     checked: 0,
     recovered: 0,
+    review_required: 0,
     pending: 0,
     failed: 0,
     errors: 0,
@@ -45,6 +46,7 @@ Deno.serve(async (req) => {
             dedupeMinutes: 1440,
           });
         }
+        else if (result.action === "refund_required") results.review_required += 1;
         else if (result.action === "pending") results.pending += 1;
         else if (result.action === "failed") results.failed += 1;
       } catch (error) {

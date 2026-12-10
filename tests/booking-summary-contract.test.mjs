@@ -107,3 +107,26 @@ test("a request cannot declare a booking or payment confirmed", async () => {
   assert.equal(result.booking_status, "pending_payment");
   assert.equal(result.checkout_state, "required");
 });
+
+test("only owner of provider-verified payment receives a paid document", async () => {
+  reset();
+  paid = {
+    id: "fixture-payment", status: "paid", amount_cents: 500, payment_provider: "mollie",
+    provider_status: "paid", mollie_payment_id: "fixture-mollie", paid_at: "2030-01-03T10:00:00Z",
+  };
+  caller = ownerId;
+  assert.equal((await (await request({ booking_id: bookingId })).json()).receipt.id, "fixture-payment");
+
+  caller = "00000000-0000-4000-8000-000000000003";
+  assert.equal((await request({ booking_id: bookingId })).status, 403);
+  const guest = await request({ booking_id: bookingId, cancellation_token: "guest-fixture" });
+  assert.equal((await guest.json()).receipt, null);
+
+  caller = ownerId;
+  for (const invalid of [{ status: "refunded" }, { provider_status: "refund_pending" }, { mollie_payment_id: null }]) {
+    const original = paid;
+    paid = { ...original, ...invalid };
+    assert.equal((await (await request({ booking_id: bookingId })).json()).receipt, null);
+    paid = original;
+  }
+});

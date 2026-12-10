@@ -2,13 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SupportAssistant } from "@/components/SupportAssistant";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { EmptyState } from "@/components/EmptyState";
 import { StarRating } from "@/components/StarRating";
 import {
   getAccountData,
-  cancelBooking,
+  getBookingSummary,
   cancelOrder,
   updateNotificationPrefs,
   updateCustomerPhone,
@@ -17,6 +18,10 @@ import {
 } from "@/lib/api/client";
 import { euros, dutchDate, dutchDateShort } from "@/lib/format";
 import { useMockAuth } from "@/lib/auth";
+import { bookingReceipt } from "@/lib/booking-receipt";
+import { downloadFile } from "@/lib/download";
+import { businessConfig, formatActiveAddress } from "@/config/business";
+import type { AccountBooking } from "@/lib/api/types";
 import { routeHead } from "@/seo/metadata";
 
 export const Route = createFileRoute("/account")({
@@ -30,17 +35,38 @@ export const Route = createFileRoute("/account")({
   component: Account,
 });
 
+function ReceiptButton({ bookingId }: { bookingId: string }) {
+  const [loading, setLoading] = useState(false);
+  return (
+    <button type="button" disabled={loading} className="min-h-11 rounded border border-brand-text/20 px-3 text-xs" onClick={async () => {
+      setLoading(true);
+      try {
+        const booking = await getBookingSummary({ booking_id: bookingId });
+        if (booking.booking_id !== bookingId || !booking.receipt) {
+          toast.info("Voor deze afspraak is geen betaalbewijs beschikbaar.");
+          return;
+        }
+        downloadFile("rw-cutzz-betaalbewijs.txt", bookingReceipt(booking), "text/plain;charset=utf-8");
+      } catch {
+        toast.error("Het betaalbewijs kon niet worden opgehaald.");
+      } finally {
+        setLoading(false);
+      }
+    }}>{loading ? "Betaalbewijs ophalen…" : "Betaalbewijs"}</button>
+  );
+}
+
 function Account() {
-  const { signedIn, signIn, signOut, sendMagicLink, hasBackend } = useMockAuth();
+  const { accountId, signIn, signOut, sendMagicLink, hasBackend } = useMockAuth();
 
   return (
     <div className="min-h-screen bg-brand-bg flex flex-col overflow-x-hidden">
       <SiteHeader />
       <section className="flex-1 pt-28 sm:pt-32 pb-16 sm:pb-20 px-5 sm:px-6 md:px-8 max-w-5xl mx-auto w-full min-w-0">
-        {!signedIn ? (
+        {!accountId ? (
           <SignInBlock onDemo={signIn} onMagicLink={sendMagicLink} hasBackend={hasBackend} />
         ) : (
-          <Dashboard onSignOut={signOut} />
+          <Dashboard key={accountId} accountId={accountId} onSignOut={signOut} />
         )}
       </section>
       <SiteFooter />
@@ -119,9 +145,9 @@ function SignInBlock({
   );
 }
 
-function Dashboard({ onSignOut }: { onSignOut: () => void }) {
+function Dashboard({ accountId, onSignOut }: { accountId: string; onSignOut: () => void }) {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["account"], queryFn: getAccountData });
+  const { data, isLoading } = useQuery({ queryKey: ["account", accountId], queryFn: getAccountData });
 
   if (isLoading) {
     return (
@@ -149,13 +175,13 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
   } = data;
 
   const visiblePastBookings = past_bookings.filter((booking) =>
-    ["confirmed", "cancelled", "no_show"].includes(booking.status),
+    ["confirmed", "completed", "cancelled", "no_show", "refunded_conflict"].includes(booking.status),
   );
   const upcomingCount = upcoming_bookings?.length ?? 0;
   const pastCount = visiblePastBookings?.length ?? 0;
   const orderCount = orders?.length ?? 0;
   const reviewCount = reviews?.length ?? 0;
-  const visitCount = visiblePastBookings.filter((booking) => booking.status === "confirmed").length;
+  const visitCount = customer.visit_count;
 
   return (
     <div className="grid gap-8 sm:gap-10 min-w-0">
@@ -175,6 +201,8 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
         </button>
       </header>
 
+      {accountId !== "demo" && <SupportAssistant authenticated />}
+
       {/* Upcoming */}
       <section>
         <h2 className="font-display text-2xl sm:text-3xl font-bold mb-4">Aankomende afspraken</h2>
@@ -182,45 +210,21 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
           <EmptyState title="Geen aankomende afspraken." />
         ) : (
           <div className="grid gap-3">
-            {upcoming_bookings.map((b) => (
+            {upcoming_bookings.map((b, index) => (
               <div
                 key={b.id}
                 className="bg-brand-surface border border-brand-text/10 rounded-lg p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 min-w-0"
               >
                 <div className="min-w-0">
-                  <p className="font-display text-xl break-words">{b.service_name}</p>
-                  <p className="text-sm text-brand-muted">{dutchDate(b.starts_at)}</p>
-                  <p className="text-xs text-brand-muted mt-1">
-                    Nog te betalen in de zaak: {euros(b.remaining_cents)}
-                  </p>
+                  {index === 0 && <p className="text-xs font-semibold">Eerstvolgende afspraak</p>}
+                  <BookingDetails booking={b} />
                 </div>
-                <div className="grid grid-cols-2 sm:flex gap-2">
-                  <button
-                    onClick={() => (window.location.href = `/annuleer?booking=${encodeURIComponent(b.id)}`)}
-                    className="min-h-11 rounded border border-brand-text/20 px-3 py-2 text-[10px] font-bold uppercase tracking-widest hover:border-brand-accent hover:text-brand-accent transition"
-                  >
-                    Verzetten
-                  </button>
-                  <button
-                    onClick={async () => {
-                      const choice = confirm(
-                        "Bewaren als tegoed? (OK = tegoed, Annuleren = terugbetaling aanvragen)",
-                      );
-                      try {
-                        await cancelBooking({
-                          booking_id: b.id,
-                          action: choice ? "credit" : "refund",
-                        });
-                        toast.success(choice ? "Bewaard als tegoed" : "Afspraak geannuleerd");
-                        qc.invalidateQueries({ queryKey: ["account"] });
-                      } catch (e) {
-                        toast.error(dutchError(e));
-                      }
-                    }}
-                    className="min-h-11 rounded border border-brand-text/20 px-3 py-2 text-[10px] font-bold uppercase tracking-widest hover:border-red-500 hover:text-red-500 transition"
-                  >
-                    Annuleren
-                  </button>
+                <div className="flex flex-wrap gap-2">
+                  {b.payment_status === "paid" && <ReceiptButton bookingId={b.id} />}
+                  <a href={`/annuleer?booking=${encodeURIComponent(b.id)}`}
+                     className="flex min-h-11 items-center rounded border border-brand-text/20 px-3 text-xs">
+                    Afspraak beheren
+                  </a>
                 </div>
               </div>
             ))}
@@ -252,21 +256,13 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
                 className="p-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 min-w-0"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-medium break-words">{b.service_name}</p>
-                  <p className="text-xs text-brand-muted">{dutchDateShort(b.starts_at)}</p>
+                  <BookingDetails booking={b} />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[10px] uppercase tracking-widest text-brand-muted">
                     {bookingStatusLabel(b.status)}
                   </span>
-                  {b.status === "confirmed" && !b.has_review && (
-                    <button
-                      onClick={() => (window.location.href = `/review/${b.id}?token=demo`)}
-                      className="text-[10px] font-bold uppercase tracking-widest text-brand-accent"
-                    >
-                      Review
-                    </button>
-                  )}
+                  {b.payment_status === "paid" && <ReceiptButton bookingId={b.id} />}
                 </div>
               </li>
             ))}
@@ -306,7 +302,7 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
                         try {
                           await cancelOrder({ order_id: o.id });
                           toast.success("Bestelling geannuleerd");
-                          qc.invalidateQueries({ queryKey: ["account"] });
+                          qc.invalidateQueries({ queryKey: ["account", accountId] });
                         } catch (e) {
                           toast.error(dutchError(e));
                         }
@@ -355,7 +351,7 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
       <NotificationPrefs
         initial={notification_prefs}
         phone={customer.phone_e164}
-        onUpdated={() => qc.invalidateQueries({ queryKey: ["account"] })}
+        onUpdated={() => qc.invalidateQueries({ queryKey: ["account", accountId] })}
       />
 
       <section className="bg-brand-surface border border-red-500/20 rounded-lg p-4 sm:p-5">
@@ -385,9 +381,37 @@ function Dashboard({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
+function BookingDetails({ booking }: { booking: AccountBooking }) {
+  const localTime = new Intl.DateTimeFormat("nl-NL", { timeStyle: "short", timeZone: "Europe/Amsterdam" });
+  const ends = Date.parse(booking.ends_at);
+  const duration = Math.round((ends - Date.parse(booking.starts_at)) / 60000);
+  const paid = booking.payment_status === "paid";
+  const paymentLabels: Record<string, string> = {
+    paid: "Betaald", pending: "In afwachting", failed: "Mislukt", refunded: "Terugbetaald",
+    partially_refunded: "Deels terugbetaald", refund_pending: "In beoordeling",
+  };
+  return (
+    <>
+      <p className="font-display text-xl break-words">{booking.service_name}</p>
+      <p className="text-sm">{dutchDate(booking.starts_at)}
+        {duration > 0 && ` – ${localTime.format(ends)} (${duration} min)`}</p>
+      <a className="text-sm underline" href={businessConfig.activeLocation.mapsUrl}>{formatActiveAddress()}</a>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <dt>Afspraakstatus</dt><dd>{bookingStatusLabel(booking.status)}</dd>
+        <dt>Betaalstatus</dt><dd>{paymentLabels[booking.payment_status ?? ""] ?? "Geen betaling geregistreerd"}</dd>
+        <dt>Totaalprijs</dt><dd>{booking.total_cents == null ? "Niet vastgelegd" : euros(booking.total_cents)}</dd>
+        <dt>Aanbetaling</dt><dd>{euros(booking.deposit_cents)}</dd>
+        {paid && booking.payment_amount_cents != null && <><dt>Ontvangen</dt><dd>{euros(booking.payment_amount_cents)}</dd></>}
+        {booking.remaining_cents != null && <><dt>Resterend</dt><dd>{euros(booking.remaining_cents)}</dd></>}
+      </dl>
+    </>
+  );
+}
+
 function bookingStatusLabel(status: string) {
   const labels: Record<string, string> = {
-    confirmed: "Voltooid",
+    confirmed: "Bevestigd",
+    refunded_conflict: "Betaling in beoordeling",
     completed: "Voltooid",
     cancelled: "Geannuleerd",
     superseded: "Verlopen",
@@ -405,11 +429,10 @@ function NotificationPrefs({
   phone?: string;
   onUpdated: () => void;
 }) {
-  const [wa, setWa] = useState(initial.whatsapp_opt_in);
   const [mk, setMk] = useState(initial.marketing_email_opt_in);
   const [newPhone, setNewPhone] = useState("");
 
-  async function save(next: { whatsapp_opt_in: boolean; marketing_email_opt_in: boolean }) {
+  async function save(next: { marketing_email_opt_in: boolean }) {
     try {
       await updateNotificationPrefs(next);
       toast.success("Voorkeuren opgeslagen");
@@ -425,7 +448,7 @@ function NotificationPrefs({
         {!phone && (
           <div className="grid gap-2">
             <label className="text-xs uppercase tracking-widest text-brand-muted">
-              Telefoon voor WhatsApp
+              Telefoonnummer
             </label>
             <div className="grid gap-2 sm:flex">
               <input
@@ -452,21 +475,6 @@ function NotificationPrefs({
             </div>
           </div>
         )}
-        <label
-          className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 rounded border border-brand-text/10 bg-brand-bg/40 p-3 ${phone ? "" : "opacity-60"}`}
-          title={phone ? undefined : "Vul je telefoonnummer in"}
-        >
-          <span className="text-sm">WhatsApp-berichten</span>
-          <input
-            type="checkbox"
-            disabled={!phone}
-            checked={wa}
-            onChange={(e) => {
-              setWa(e.target.checked);
-              save({ whatsapp_opt_in: e.target.checked, marketing_email_opt_in: mk });
-            }}
-          />
-        </label>
         <label className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 rounded border border-brand-text/10 bg-brand-bg/40 p-3">
           <span className="text-sm">Nieuwsbrief en aanbiedingen</span>
           <input
@@ -474,7 +482,7 @@ function NotificationPrefs({
             checked={mk}
             onChange={(e) => {
               setMk(e.target.checked);
-              save({ whatsapp_opt_in: wa, marketing_email_opt_in: e.target.checked });
+              save({ marketing_email_opt_in: e.target.checked });
             }}
           />
         </label>

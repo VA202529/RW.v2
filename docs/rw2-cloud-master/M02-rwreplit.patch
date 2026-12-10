@@ -1,0 +1,33 @@
+--- a/backend-bridge/src/api/broadcast.ts
++++ b/backend-bridge/src/api/broadcast.ts
+@@ -1,13 +1,13 @@
+ import { invokeAdminFunction } from "../client/functions";
+
+ export function sendBroadcast(title: string, body: string): Promise<{ sent?: number; failed?: number; code?: string }> {
+-  return invokeAdminFunction("send-broadcast", { title, body });
++  return invokeAdminFunction("send-broadcast", { action: "send", confirm_send: true, title, body });
+ }
+
+ export function previewBroadcast(title: string, body: string): Promise<Record<string, unknown>> {
+-  return invokeAdminFunction("send-broadcast", { preview: true, title, body });
++  return invokeAdminFunction("send-broadcast", { action: "preview", title, body });
+ }
+
+ export function sendBroadcastTest(title: string, body: string): Promise<{ sent?: number; failed?: number; code?: string; recipient_count?: number }> {
+-  return invokeAdminFunction("send-broadcast", { test_send: true, title, body });
++  return invokeAdminFunction("send-broadcast", { action: "test", title, body });
+ }
+--- a/backend-bridge/src/api/invoices.ts
++++ b/backend-bridge/src/api/invoices.ts
+@@ -24,9 +24,9 @@
+   period_label?: string;
+   code?: string;
+ }> {
+-  return invokeAdminFunction("send-monthly-invoice", {});
++  return invokeAdminFunction("send-monthly-invoice", { action: "send", confirm_send: true });
+ }
+
+ export function previewMonthlyInvoice(): Promise<Record<string, unknown>> {
+-  return invokeAdminFunction("send-monthly-invoice", { action: "preview_monthly_invoice" });
++  return invokeAdminFunction("send-monthly-invoice", { action: "preview" });
+ }

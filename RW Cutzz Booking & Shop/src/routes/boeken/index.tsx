@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { toast } from "sonner";
 import { format, addDays } from "date-fns";
 import { nl } from "date-fns/locale";
@@ -13,6 +13,7 @@ import {
   getServices,
   getSlots,
   getBookingStatus,
+  getBookingSummary,
   createBookingHold,
   createCheckout,
   dutchError,
@@ -27,7 +28,7 @@ const description =
   "Boek online een afspraak bij RW CUTZZ in Amsterdam-Noord voor knippen, baardtrimmen, kids cuts of design lines.";
 
 export const Route = createFileRoute("/boeken/")({
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>): { service?: string } => ({
     service: typeof s.service === "string" ? s.service : undefined,
   }),
   head: () =>
@@ -51,7 +52,7 @@ type State = {
   turnstile?: string;
   booking_id?: string;
   cancellation_token?: string;
-  expires_at?: string;
+  deadline?: number;
   deposit_cents?: number;
 };
 
@@ -62,12 +63,12 @@ type Action =
   | { type: "set_date"; d: string }
   | { type: "set_slot"; s: string }
   | { type: "set_guest"; g: Guest; t: string }
-  | { type: "hold"; booking_id: string; cancellation_token: string; expires_at: string; deposit_cents: number };
+  | { type: "hold"; booking_id: string; cancellation_token: string; deadline: number; deposit_cents: number; service_id: string; slot: string };
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case "set_service":
-      return { ...state, service_id: action.id };
+      return { ...state, service_id: action.id, slot: state.service_id === action.id ? state.slot : undefined };
     case "next":
       return { ...state, step: Math.min(4, state.step + 1) as State["step"] };
     case "back":
@@ -75,7 +76,7 @@ function reducer(state: State, action: Action): State {
     case "set_date":
       return { ...state, date: action.d, slot: undefined };
     case "set_slot":
-      return { ...state, slot: action.s };
+      return { ...state, slot: action.s, step: 3 };
     case "set_guest":
       return { ...state, guest: action.g, turnstile: action.t };
     case "hold":
@@ -83,27 +84,70 @@ function reducer(state: State, action: Action): State {
         ...state,
         booking_id: action.booking_id,
         cancellation_token: action.cancellation_token,
-        expires_at: action.expires_at,
+        step: 4,
+        service_id: action.service_id,
+        slot: action.slot,
+        deadline: action.deadline,
         deposit_cents: action.deposit_cents,
       };
   }
 }
 
+function holdDeadline(expiresAt: string, serverNow: string) {
+  const millis = Date.parse(expiresAt) - Date.parse(serverNow);
+  if (!Number.isFinite(millis)) throw new Error("Ongeldige reserveringsdeadline.");
+  return performance.now() + Math.max(0, millis);
+}
+
 function Boeken() {
   const search = Route.useSearch();
   const nav = useNavigate();
-  const { data: services = [] } = useQuery({ queryKey: ["services"], queryFn: getServices });
+  const servicesQuery = useQuery({ queryKey: ["services"], queryFn: getServices });
+  const services = servicesQuery.data ?? [];
   const { data: bookingStatus, isLoading: bookingStatusLoading } = useQuery({ queryKey: ["booking-status"], queryFn: getBookingStatus });
 
   const [state, dispatch] = useReducer(reducer, {
     step: 1,
     service_id: search.service,
-    date: new Date().toISOString().slice(0, 10),
+    date: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" }).format(new Date()),
   });
+
+  const [restoring, setRestoring] = useState(true);
+  useEffect(() => {
+    let current = true;
+    async function restore() {
+      try {
+        const id = sessionStorage.getItem("rwcutzz.active-hold");
+        if (!id) return;
+        const token = sessionStorage.getItem("rwcutzz.booking." + id);
+        if (!token) return;
+        const received = await getBookingSummary({ booking_id: id, cancellation_token: token });
+        if (!current) return;
+        if (received.booking_id !== id || received.status !== 200) return;
+        if (received.booking_status !== "pending_payment" || received.checkout_state !== "required" ||
+            !received.expires_at || !received.server_now || Date.parse(received.expires_at) <= Date.parse(received.server_now)) {
+          sessionStorage.removeItem("rwcutzz.active-hold");
+          void nav({ to: "/boeken/succes", search: { booking_id: id } });
+          return;
+        }
+        dispatch({
+          type: "hold", booking_id: id, cancellation_token: token,
+          deadline: holdDeadline(received.expires_at, received.server_now),
+          service_id: received.service_id, slot: received.starts_at, deposit_cents: received.deposit_cents,
+        });
+      } catch {
+        if (current) toast.error("Je reservering kon niet worden opgehaald.");
+      } finally {
+        if (current) setRestoring(false);
+      }
+    }
+    void restore();
+    return () => { current = false; };
+  }, [nav]);
 
   const selectedService = services.find((s) => s.id === state.service_id);
 
-  if (!bookingStatusLoading && bookingStatus?.booking_open === false) {
+  if (!restoring && state.step !== 4 && !bookingStatusLoading && bookingStatus?.booking_open === false) {
     return <div className="min-h-screen bg-brand-bg text-brand-text flex flex-col"><SiteHeader /><main className="flex-1 px-5 pb-24 pt-32 sm:px-6 md:px-8"><div className="mx-auto max-w-2xl rounded-lg border border-brand-text/10 bg-brand-surface p-6 sm:p-8"><p className="mb-3 text-xs font-bold uppercase tracking-[0.25em] text-brand-accent">Boeken</p><h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Boeken is tijdelijk gesloten</h1><p className="mt-4 leading-relaxed text-brand-muted">Online afspraken kunnen op dit moment niet worden ingepland. Probeer het later opnieuw.</p></div></main><SiteFooter /></div>;
   }
 
@@ -146,7 +190,15 @@ function Boeken() {
             })}
           </ol>
 
-          {state.step === 1 && (
+          {restoring && <p role="status">Reservering controleren…</p>}
+          {!restoring && servicesQuery.isPending && <p role="status">Diensten laden…</p>}
+          {!restoring && servicesQuery.isError && (
+            <div role="alert">
+              <p>De diensten konden niet worden geladen.</p>
+              <button type="button" onClick={() => void servicesQuery.refetch()}>Opnieuw proberen</button>
+            </div>
+          )}
+          {!restoring && !servicesQuery.isPending && !servicesQuery.isError && state.step === 1 && (
             <Step1
               services={services}
               value={state.service_id}
@@ -180,34 +232,35 @@ function Boeken() {
                   });
                   try {
                     sessionStorage.setItem("rwcutzz.booking." + res.booking_id, res.cancel_token);
+                    sessionStorage.setItem("rwcutzz.active-hold", res.booking_id);
                   } catch {
                     // The return page can still look up an authenticated customer.
                   }
-                  const dep = serviceDepositCents(selectedService);
                   dispatch({ type: "set_guest", g, t });
                   dispatch({
                     type: "hold",
                     booking_id: res.booking_id,
                     cancellation_token: res.cancel_token,
-                    expires_at: res.expires_at,
-                    deposit_cents: dep,
+                    deadline: holdDeadline(res.expires_at, res.server_now),
+                    service_id: selectedService.id,
+                    slot: state.slot!,
+                    deposit_cents: res.deposit_cents,
                   });
-                  dispatch({ type: "next" });
                 } catch (e) {
                   toast.error(dutchError(e));
                 }
               }}
             />
           )}
-          {state.step === 4 && selectedService && state.booking_id && state.expires_at && (
+          {state.step === 4 && selectedService && state.booking_id && state.deadline !== undefined && (
             <Step4
               service={selectedService.name}
               slot={state.slot!}
               deposit_cents={state.deposit_cents!}
               price_cents={selectedService.price_cents}
               booking_id={state.booking_id}
-              expires_at={state.expires_at}
-              onExpire={() => nav({ to: "/boeken/verlopen" })}
+              deadline={state.deadline}
+              onExpire={() => nav({ to: "/boeken/succes", search: { booking_id: state.booking_id } })}
               onConfirm={async () => {
                 try {
                   const res = await createCheckout({
@@ -300,7 +353,7 @@ function Step2({
   onNext: () => void;
 }) {
   const [monthCursor, setMonthCursor] = useState(() => {
-    const d = new Date(date);
+    const d = new Date(`${date}T12:00:00`);
     d.setDate(1);
     d.setHours(0, 0, 0, 0);
     return d;
@@ -320,7 +373,7 @@ function Step2({
     return Array.from({ length: 42 }, (_, i) => addDays(start, i));
   }, [monthCursor]);
 
-  const { data: slots = [], isLoading } = useQuery({
+  const { data: slots = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["slots", serviceId, date],
     queryFn: () => getSlots({ service_id: serviceId, from: date, to: date }),
   });
@@ -376,7 +429,7 @@ function Step2({
           </div>
           <div className="grid grid-cols-7 gap-1">
             {calendarCells.map((d) => {
-              const key = d.toISOString().slice(0, 10);
+              const key = format(d, "yyyy-MM-dd");
               const active = key === date;
               const past = d < today;
               const otherMonth = d.getMonth() !== monthCursor.getMonth();
@@ -400,6 +453,18 @@ function Step2({
             })}
           </div>
         </div>
+      <div className="flex justify-between gap-3 pt-4">
+        <button onClick={onBack} className="text-xs font-bold uppercase tracking-widest min-h-11">
+          ← Terug
+        </button>
+        <button
+          onClick={onNext}
+          disabled={!slot || !slots.includes(slot) || isLoading || isError}
+          className="bg-brand-accent text-white px-6 py-3 text-xs font-bold uppercase tracking-widest rounded disabled:opacity-40 hover:glow-accent transition"
+        >
+          Volgende →
+        </button>
+      </div>
       </div>
 
       <div className="min-w-0">
@@ -407,11 +472,16 @@ function Step2({
           <p className="text-xs uppercase tracking-widest text-brand-muted">Tijd</p>
           {slot && (
             <span className="text-xs text-brand-muted">
-              {format(new Date(date), "EEEE d MMMM", { locale: nl })}
+              {format(new Date(`${date}T12:00:00`), "EEEE d MMMM", { locale: nl })}
             </span>
           )}
         </div>
-        {isLoading ? (
+        {isError ? (
+          <div role="alert">
+            <p>De beschikbare tijden konden niet worden geladen.</p>
+            <button type="button" onClick={() => void refetch()}>Opnieuw proberen</button>
+          </div>
+        ) : isLoading ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {Array.from({ length: 12 }).map((_, i) => (
               <div key={i} className="h-11 bg-brand-surface animate-pulse rounded" />
@@ -434,7 +504,7 @@ function Step2({
                       : "bg-brand-surface border-brand-text/10 hover:border-brand-accent/40"
                   }`}
                 >
-                  {format(new Date(s), "HH:mm")}
+                  {new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam" }).format(new Date(s))}
                 </button>
               );
             })}
@@ -442,18 +512,7 @@ function Step2({
         )}
       </div>
 
-      <div className="flex justify-between gap-3 pt-4 lg:col-span-2">
-        <button onClick={onBack} className="text-xs font-bold uppercase tracking-widest min-h-11">
-          ← Terug
-        </button>
-        <button
-          onClick={onNext}
-          disabled={!slot}
-          className="bg-brand-accent text-white px-6 py-3 text-xs font-bold uppercase tracking-widest rounded disabled:opacity-40 hover:glow-accent transition"
-        >
-          Volgende →
-        </button>
-      </div>
+
     </div>
   );
 }
@@ -469,7 +528,7 @@ function Step3({
   return (
     <div className="grid gap-6">
       <GuestForm
-        submitLabel="Bevestig & betaal →"
+        submitLabel={submitting ? "Reservering aanmaken…" : "Bevestig & betaal →"}
         disabled={submitting}
         onSubmit={async (g, t) => {
           setSubmitting(true);
@@ -482,6 +541,7 @@ function Step3({
       </p>
       <button
         onClick={onBack}
+        disabled={submitting}
         className="text-xs font-bold uppercase tracking-widest text-left min-h-11"
       >
         ← Terug
@@ -495,7 +555,7 @@ function Step4({
   slot,
   deposit_cents,
   price_cents,
-  expires_at,
+  deadline,
   onExpire,
   onConfirm,
 }: {
@@ -504,7 +564,7 @@ function Step4({
   deposit_cents: number;
   price_cents: number;
   booking_id: string;
-  expires_at: string;
+  deadline: number;
   onExpire: () => void;
   onConfirm: () => Promise<void>;
 }) {
@@ -546,7 +606,7 @@ function Step4({
       <div className="bg-brand-dark text-white p-4 rounded-lg flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-sm">⏱ Je tijdslot is gereserveerd — nog</span>
         <span className="text-brand-accent font-bold text-lg">
-          <Countdown until={expires_at} onExpire={onExpire} />
+          <Countdown deadline={deadline} onExpire={onExpire} />
         </span>
       </div>
 

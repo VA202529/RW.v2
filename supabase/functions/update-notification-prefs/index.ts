@@ -10,7 +10,7 @@ Deno.serve(async (req) => {
   const body = await req.json();
   const { data, error } = await serviceClient().rpc("wp2_update_notification_prefs", {
     p_auth_user_id: userId,
-    p_whatsapp_opt_in: body.whatsapp_opt_in === true,
+    p_whatsapp_opt_in: body.whatsapp_opt_in === false ? false : null,
     p_marketing_email_opt_in: body.marketing_email_opt_in === true,
   });
   if (error) return json({ code: "SERVER_ERROR" }, 500, {}, req);

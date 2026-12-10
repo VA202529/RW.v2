@@ -15,6 +15,25 @@ Deno.serve(async (req) => {
     }
     const userId = await requireAdmin(req);
     if (!userId) return json({ code: "FORBIDDEN" }, 403, {}, req);
+    if (body.action === "get_booking_reminders") {
+      const { data, error } = await supabase.from("system_settings").select("value").eq("key", "booking_reminders").single();
+      if (error) throw error;
+      return json({ reminders: data.value }, 200, {}, req);
+    }
+    if (body.action === "set_booking_reminders") {
+      const { enabled, offset_minutes } = body.reminders ?? {};
+      if (typeof enabled !== "boolean" || !Array.isArray(offset_minutes) || offset_minutes.length < 1 ||
+          offset_minutes.length > 10 || !offset_minutes.every((n) => Number.isInteger(n) && n >= 1 && n <= 10080) ||
+          new Set(offset_minutes).size !== offset_minutes.length) {
+        return json({ code: "INVALID_REMINDER_SETTINGS" }, 400, {}, req);
+      }
+      const reminders = { enabled, offset_minutes: [...offset_minutes].sort((a, b) => b - a) };
+      const { error } = await supabase.from("system_settings").upsert({
+        key: "booking_reminders", value: reminders, updated_by: userId, updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+      return json({ reminders }, 200, {}, req);
+    }
     if (body.action !== "set_booking_open" || typeof body.booking_open !== "boolean") {
       return json({ code: "INVALID_ACTION" }, 400, {}, req);
     }

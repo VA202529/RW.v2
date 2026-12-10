@@ -1,5 +1,6 @@
 """Replay the M00 Git candidate and test it in a disposable Supabase Postgres."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -30,11 +31,52 @@ def sql(*args, user="postgres", data=None, check=True):
     )
 
 
-def main(output, booking_start_patch):
+def concurrency():
+    actor = "c048d048-0ee7-4e50-a53d-b2557dd850bf"
+    service = "b048d048-0ee7-4e50-a53d-b2557dd850bf"
+    sql("-c", f"""
+        insert into auth.users(id,raw_app_meta_data) values('{actor}','{{"app_role":"admin"}}');
+        insert into public.services(id,name,price_cents,duration_minutes,buffer_minutes,deposit_type,deposit_value,is_active)
+        values('{service}','Concurrent test',2500,30,10,'fixed',500,true);
+        insert into public.day_overrides(override_date,is_closed,opens_at,closes_at)
+        select d::date,false,'09:00','17:00' from generate_series(timestamp '2040-04-03',timestamp '2040-04-06',interval '1 day') d;
+    """)
+
+    def book(day, minute):
+        result = sql("-Atc", f"""
+            select public.wp3_admin_manual_booking(
+                '{actor}','{service}',timestamp '2040-04-{day:02d} {minute}:00'
+                at time zone 'Europe/Amsterdam','Concurrent fixture',null,null)->>'status'
+        """)
+        return int(result.stdout)
+
+    held = 0
+    for day, size in enumerate((2, 10, 25, 50), 3):
+        slots = ["10:00", "10:00", "10:15", "10:35"]
+        with ThreadPoolExecutor(max_workers=size) as pool:
+            results = list(pool.map(lambda i: book(day, slots[i % len(slots)]), range(size)))
+        assert all(status in (201, 409) for status in results) and results.count(201) == 1, results
+        assert book(day, "11:30") == 201
+        held += 2
+        print(f"CONCURRENCY_REQUESTS={size} confirmed_overlap_group=1 nonconflicting=1", flush=True)
+
+    result = sql("-Atc", f"""
+        select count(*) from public.bookings b join public.bookings other
+          on b.id < other.id and other.service_id=b.service_id and other.status='confirmed'
+          and b.starts_at < other.ends_at + interval '10 minutes'
+          and b.ends_at + interval '10 minutes' > other.starts_at
+          where b.service_id='{service}' and b.status='confirmed'
+    """)
+    assert result.stdout.strip() == b"0", result.stdout
+    assert int(sql("-Atc", f"select count(*) from public.bookings where service_id='{service}' and status='confirmed'").stdout) == held
+    print("DUPLICATE_CONFIRMED_BOOKINGS=0", flush=True)
+
+
+def main(output, booking_start_patch, current=False, image=IMAGE, run_concurrency=False):
     run(
         "docker", "run", "--pull=never", "-d", "--network", "none", "--name", NAME,
         "-e", "POSTGRES_PASSWORD=" + secrets.token_hex(24), "-e", "POSTGRES_DB=" + DB,
-        IMAGE, "-c", "shared_preload_libraries=pg_cron,pg_net",
+        image, "-c", "shared_preload_libraries=pg_cron,pg_net",
         "-c", "cron.launch_active_jobs=off", "-c", "cron.database_name=" + DB,
     )
     try:
@@ -67,9 +109,12 @@ def main(output, booking_start_patch):
             grant execute on all functions in schema cron, net to postgres;
         """)
         migrations = []
-        paths = run("git", "ls-tree", "-r", "--name-only", REF, "supabase/migrations")
-        for path in paths.stdout.decode().splitlines():
-            data = run("git", "show", f"{REF}:{path}").stdout
+        if current:
+            paths = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "supabase/migrations").glob("*.sql"))]
+        else:
+            paths = run("git", "ls-tree", "-r", "--name-only", REF, "supabase/migrations").stdout.decode().splitlines()
+        for path in paths:
+            data = (ROOT / path).read_bytes() if current else run("git", "show", f"{REF}:{path}").stdout
             sql("--single-transaction", "-f", "-", data=data)
             migrations.append({"path": path, "sha256": hashlib.sha256(data).hexdigest()})
         print(f"{len(migrations)} migrations applied", flush=True)
@@ -84,7 +129,7 @@ def main(output, booking_start_patch):
         suites = []
         test_dir = ROOT / "supabase/tests/database"
         paths = sorted(test_dir.glob("*_acceptance.sql"))
-        if booking_start_patch:
+        if booking_start_patch or current:
             paths.append(test_dir / "booking_start_regression.sql")
         for path in paths:
             result = sql("-Atf", "-", data=path.read_bytes(), check=False)
@@ -103,8 +148,10 @@ def main(output, booking_start_patch):
             }
             suites.append(row)
             print(json.dumps(row), flush=True)
+        if run_concurrency:
+            concurrency()
         output.write_text(json.dumps({
-            "candidate": REF, "image": IMAGE, "migrations": migrations, "patch": patch, "suites": suites,
+            "candidate": "working-tree" if current else REF, "image": image, "migrations": migrations, "patch": patch, "suites": suites,
         }, indent=2) + "\n", encoding="utf-8")
         return 0 if all(row["passed"] for row in suites) else 1
     finally:
@@ -115,9 +162,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--booking-start-patch", action="store_true")
+    parser.add_argument("--current", action="store_true")
+    parser.add_argument("--image", default=IMAGE)
+    parser.add_argument("--concurrency", action="store_true")
     args = parser.parse_args()
+    if args.current and args.booking_start_patch:
+        parser.error("--current already includes the booking start migration")
     try:
-        sys.exit(main(args.output, args.booking_start_patch))
+        sys.exit(main(args.output, args.booking_start_patch, args.current, args.image, args.concurrency))
     except subprocess.CalledProcessError as error:
         print(error.stderr.decode("utf-8", "replace"), file=sys.stderr)
         sys.exit(error.returncode)

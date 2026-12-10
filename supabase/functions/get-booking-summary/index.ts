@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
 
     const { data: payment, error: paymentError } = await supabase
       .from("payments")
-      .select("amount_cents,status,payment_provider,mollie_payment_id,stripe_payment_intent_id")
+      .select("id,amount_cents,status,provider_status,paid_at,payment_provider,mollie_payment_id,stripe_payment_intent_id,service_price_snapshot")
       .eq("booking_id", bookingId)
       .in("status", ["paid", "refunded", "partially_refunded"])
       .order("created_at", { ascending: false })
@@ -71,16 +71,32 @@ Deno.serve(async (req) => {
     const active = booking.status === "confirmed";
     const priceCents = Number(service?.price_cents ?? 0);
     const depositCents = Number(booking.deposit_cents ?? 0);
+    const verifiedProviderPayment = payment?.payment_provider === "mollie"
+      ? Boolean(payment.mollie_payment_id)
+      : payment?.payment_provider === "stripe" && Boolean(payment.stripe_payment_intent_id);
+    const receipt = authAllowed && payment?.status === "paid" && payment.provider_status !== "refund_pending" &&
+        verifiedProviderPayment && payment.paid_at
+      ? {
+        id: payment.id,
+        paid_at: payment.paid_at,
+        amount_cents: payment.amount_cents,
+        remaining_cents: typeof payment.service_price_snapshot === "number"
+          ? Math.max(0, payment.service_price_snapshot - depositCents) : null,
+      }
+      : null;
     return noStoreJson({
       status: 200,
       booking_id: booking.id,
+      receipt,
       service_id: booking.service_id,
       service_name: service?.name ?? "Afspraak",
       starts_at: booking.starts_at,
       ends_at: booking.ends_at,
       booking_status: booking.status,
       checkout_state: checkoutState,
-      duration_minutes: Number(service?.duration_minutes ?? Math.round((new Date(booking.ends_at).getTime() - new Date(booking.starts_at).getTime()) / 60000)),
+      expires_at: booking.expires_at,
+      server_now: new Date().toISOString(),
+      duration_minutes: Math.round((Date.parse(booking.ends_at) - Date.parse(booking.starts_at)) / 60000),
       deposit_cents: depositCents,
       remaining_cents: Math.max(priceCents - depositCents, 0),
       paid_deposit_cents: payment?.status === "paid" ? Number(payment.amount_cents ?? 0) : 0,
