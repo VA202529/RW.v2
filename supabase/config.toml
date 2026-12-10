@@ -35,3 +35,6 @@ verify_jwt = false
 
 [functions.account-data]
 verify_jwt = false
+
+[functions.ai-gateway]
+verify_jwt = false

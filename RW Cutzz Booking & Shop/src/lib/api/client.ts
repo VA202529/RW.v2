@@ -297,3 +297,9 @@ export function dutchError(err: unknown): string {
   }
   return "Er ging iets mis. Probeer het opnieuw.";
 }
+
+export type SupportReply = { answer: string; links: Array<{ label: string; href: string }> };
+
+export function askSupport(message: string): Promise<SupportReply> {
+  return edgeFunction("ai-gateway", { mode: "CUSTOMER_PUBLIC_AI", message }, { token: SUPABASE_ANON_KEY });
+}

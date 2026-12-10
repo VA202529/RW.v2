@@ -1,10 +1,13 @@
+import { supportIntent } from "../_shared/ai/support-intent.ts";
+import { fallbackPublicIntent, PUBLIC_INTENTS, publicSupport } from "../_shared/ai/tools/public-support.ts";
+import { isDateKey } from "../_shared/finance-period.ts";
 import { modelObject } from "../_shared/ai/model.ts";
 import { requireAdmin } from "../_shared/auth.ts";
 import { handleOptions, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { assertAdminAiMode, ADMIN_AI_ALLOWED_TOOLS } from "../_shared/ai/permissions.ts";
 import { redactText, safeMetadata } from "../_shared/ai/redaction.ts";
-import type { AiGatewayRequest, AiToolResult } from "../_shared/ai/types.ts";
+import type { AiToolResult } from "../_shared/ai/types.ts";
 import { adminAiTools, chooseAdminTool } from "../_shared/ai/tools/admin.ts";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
@@ -15,6 +18,10 @@ Deno.serve(async (req) => {
   if (options) return options;
   if (req.method !== "POST") return json({ code: "METHOD_NOT_ALLOWED" }, 405, {}, req);
 
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ code: "INVALID_REQUEST" }, 400, {}, req);
+  if (body.mode === "CUSTOMER_PUBLIC_AI") return respondPublic(req, body);
+
   const started = Date.now();
   const userId = await requireAdmin(req);
   if (!userId) return json({ code: "FORBIDDEN" }, 403, {}, req);
@@ -24,8 +31,6 @@ Deno.serve(async (req) => {
   let model = Deno.env.get("OPENROUTER_MODEL") ?? DEFAULT_MODEL;
 
   try {
-    const body = await req.json().catch(() => null) as AiGatewayRequest | null;
-    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ code: "INVALID_REQUEST" }, 400, {}, req);
     const permission = assertAdminAiMode(body.mode);
     if (!permission.ok) return json({ code: permission.code }, permission.status, {}, req);
 
@@ -109,6 +114,41 @@ Deno.serve(async (req) => {
     return json({ code: "SERVER_ERROR" }, 500, {}, req);
   }
 });
+
+async function respondPublic(req: Request, body: Record<string, unknown>) {
+  const keys = new Set(["mode", "message", "date", "service_id"]);
+  if (!Object.keys(body).every((key) => keys.has(key)) ||
+      typeof body.message !== "string" || !body.message.trim() || body.message.length > 1000 ||
+      (body.date !== undefined && !isDateKey(body.date)) ||
+      (body.service_id !== undefined && (typeof body.service_id !== "string" || body.service_id.length !== 36))) {
+    return json({ code: "INVALID_REQUEST" }, 400, {}, req);
+  }
+  const db = serviceClient();
+  try {
+    const { data, error } = await db.rpc("rwcutzz_reserve_ai_request", { p_scope: "CUSTOMER_PUBLIC_AI", p_actor: null });
+    if (error) throw error;
+    if (data !== true) return json({ code: "AI_LIMIT_REACHED", links: [{ label: "Contact", href: "/contact" }] }, 429, {}, req);
+    const fallback = fallbackPublicIntent(body.message.toLowerCase());
+    const config = classifierConfig();
+    let intent = fallback;
+    try {
+      intent = await supportIntent(body.message, PUBLIC_INTENTS, fallback, config);
+    } catch {
+      // Only a fixed server intent can run when the classifier is unavailable.
+    }
+    const result = await publicSupport(db, intent, {
+      message: body.message, date: body.date as string | undefined, service_id: body.service_id as string | undefined,
+    });
+    return json({ mode: "CUSTOMER_PUBLIC_AI", ...result }, 200, { "cache-control": "no-store" }, req);
+  } catch {
+    return json({ code: "PUBLIC_SUPPORT_UNAVAILABLE", links: [{ label: "Contact", href: "/contact" }] }, 502, {}, req);
+  }
+}
+
+function classifierConfig() {
+  const apiKey = Deno.env.get("OPENROUTER_API_KEY");
+  return apiKey ? { apiKey, endpoint: OPENROUTER_URL, model: Deno.env.get("OPENROUTER_MODEL") ?? DEFAULT_MODEL } : undefined;
+}
 
 async function ensureConversation(userId: string, requestedId?: string) {
   const supabase = serviceClient();

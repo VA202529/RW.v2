@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { SiteHeader } from "@/components/SiteHeader";
+import { SupportAssistant } from "@/components/SupportAssistant";
 import { SiteFooter } from "@/components/SiteFooter";
 import { StarRating } from "@/components/StarRating";
 import { RelativeDate } from "@/components/RelativeDate";
@@ -238,6 +239,7 @@ function Home() {
         </div>
       </section>
 
+      <SupportAssistant />
       <SiteFooter />
     </div>
   );
