@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    return json(data, status, {}, req);
+    return json({ ...data, server_now: new Date().toISOString() }, status, { "Cache-Control": "no-store" }, req);
   } catch (error) {
     console.error("CRASH:", error);
     return json({ code: "SERVER_ERROR" }, 500, {}, req);

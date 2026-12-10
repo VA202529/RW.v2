@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
 
 export function Countdown({
-  until,
+  deadline,
   onExpire,
 }: {
-  until: string;
+  deadline: number;
   onExpire?: () => void;
 }) {
   const [remaining, setRemaining] = useState(() =>
-    Math.max(0, Math.floor((new Date(until).getTime() - Date.now()) / 1000)),
+    Math.max(0, Math.ceil((deadline - performance.now()) / 1000)),
   );
 
   useEffect(() => {
     const t = setInterval(() => {
-      const r = Math.max(0, Math.floor((new Date(until).getTime() - Date.now()) / 1000));
+      const r = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
       setRemaining(r);
       if (r === 0) {
         clearInterval(t);
@@ -21,7 +21,7 @@ export function Countdown({
       }
     }, 1000);
     return () => clearInterval(t);
-  }, [until, onExpire]);
+  }, [deadline, onExpire]);
 
   const m = Math.floor(remaining / 60);
   const s = remaining % 60;

@@ -90,6 +90,8 @@ export type ManageBookingSummary = {
   deposit_cents: number;
   remaining_cents: number;
   paid_deposit_cents: number;
+  expires_at?: string | null;
+  server_now?: string;
   checkout_state?: "required" | "pending" | "paid" | "failed" | "canceled" | "expired" | "refunded";
   payment_provider?: "stripe" | "mollie" | "credit" | null;
   payment_status?: "pending" | "paid" | "refunded" | "partially_refunded" | "failed" | null;

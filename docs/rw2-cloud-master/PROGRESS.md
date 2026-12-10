@@ -6,5 +6,5 @@ Basis `1ca1130`. Werkbranch `codex/rw2-cloud-master-development`. De commit per 
 | --- | --- | --- |
 | M02 | READY_FOR_LOCAL_INTEGRATION | Hergebruik van `e5b32c4`. Expliciete verzendbevestiging en POST-controle voor beide Edge Functions, bestaande admincaller aangepast. Zeven providerdouble-tests groen. RWReplit-bridgepatch gecontroleerd op toepasbaarheid. Test de geïntegreerde stagingflow volgens LOCAL_HANDOFF. |
 | M03 | LOCALLY_TESTED | Canonieke locks en capaciteitscheck hergebruikt. Een betaalde boeking met verstreken aanvang blijft in herstelstatus. Late en dubbele meldingen en transactierollback getest. Onafhankelijke SQL-sessies met 2/10/25/50 handmatige aanvragen leverden nul overlappende bevestigingen op. Providerreplay en gemengde concurrency blijven stagingacceptatie. |
-| M04 | IMPLEMENTING | Serverhold verkorten en teller aan servertijd koppelen. |
+| M04 | LOCALLY_TESTED | Deadline van vijf minuten, monotone teller op basis van servertijd en hervatten via geautoriseerde boekingssamenvatting. Wegwerp-Postgres bevestigt deadline en vrijgave; browseracceptatie voor tabs en terugkeer volgt. |
 | M05–M12, M16–M23 | NOT_STARTED | Vervolg de opgegeven volgorde. |
