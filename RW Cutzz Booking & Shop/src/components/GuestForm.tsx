@@ -41,7 +41,6 @@ export function GuestForm({
   const [email, setEmail] = useState(initial?.email ?? "");
   const [countryCode, setCountryCode] = useState("NL");
   const [localPhoneNumber, setLocalPhoneNumber] = useState(initial?.phone_e164 ?? "");
-  const [whatsapp, setWhatsapp] = useState(!!initial?.whatsapp_opt_in);
   const [marketing, setMarketing] = useState(!!initial?.marketing_email_opt_in);
   const [terms, setTerms] = useState(false);
   const [token, setToken] = useState<string>("");
@@ -52,7 +51,6 @@ export function GuestForm({
   const normalizedPhone = normalizePhone(selectedCountry.dialCode, localPhoneNumber);
   const phoneIsEmpty = localPhoneNumber.trim() === "";
   const phoneIsValid = !normalizedPhone || /^\+[1-9]\d{6,14}$/.test(normalizedPhone);
-  const canUseWhatsapp = Boolean(normalizedPhone && phoneIsValid);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -68,7 +66,7 @@ export function GuestForm({
         full_name: name.trim(),
         email: email.trim(),
         phone_e164: normalizedPhone ?? undefined,
-        whatsapp_opt_in: canUseWhatsapp && whatsapp,
+        whatsapp_opt_in: false,
         marketing_email_opt_in: marketing,
         terms_accepted: true,
       },
@@ -127,7 +125,7 @@ export function GuestForm({
           />
         </div>
         <p className="text-[11px] text-brand-muted mt-1">
-          Optioneel — je ontvangt WhatsApp-berichten als je dit invult
+          Optioneel
         </p>
         {!phoneIsEmpty && !phoneIsValid && (
           <p className="text-[11px] text-red-600 mt-1">
@@ -135,21 +133,6 @@ export function GuestForm({
           </p>
         )}
       </div>
-      <label
-        className={`flex items-start gap-2 text-sm ${
-          canUseWhatsapp ? "" : "opacity-60 cursor-not-allowed"
-        }`}
-        title={canUseWhatsapp ? undefined : "Vul eerst je telefoonnummer in"}
-      >
-        <input
-          type="checkbox"
-          checked={whatsapp && canUseWhatsapp}
-          onChange={(e) => setWhatsapp(e.target.checked)}
-          disabled={!canUseWhatsapp}
-          className="mt-1"
-        />
-        <span>Stuur mij bevestigingen via WhatsApp</span>
-      </label>
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"

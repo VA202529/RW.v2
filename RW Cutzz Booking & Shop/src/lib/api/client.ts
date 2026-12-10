@@ -252,7 +252,7 @@ export async function rescheduleBooking(args: {
 }
 
 export async function updateNotificationPrefs(args: {
-  whatsapp_opt_in: boolean;
+  whatsapp_opt_in?: boolean;
   marketing_email_opt_in: boolean;
 }): Promise<void> {
   if (!HAS_BACKEND) return;

@@ -405,11 +405,10 @@ function NotificationPrefs({
   phone?: string;
   onUpdated: () => void;
 }) {
-  const [wa, setWa] = useState(initial.whatsapp_opt_in);
   const [mk, setMk] = useState(initial.marketing_email_opt_in);
   const [newPhone, setNewPhone] = useState("");
 
-  async function save(next: { whatsapp_opt_in: boolean; marketing_email_opt_in: boolean }) {
+  async function save(next: { marketing_email_opt_in: boolean }) {
     try {
       await updateNotificationPrefs(next);
       toast.success("Voorkeuren opgeslagen");
@@ -425,7 +424,7 @@ function NotificationPrefs({
         {!phone && (
           <div className="grid gap-2">
             <label className="text-xs uppercase tracking-widest text-brand-muted">
-              Telefoon voor WhatsApp
+              Telefoonnummer
             </label>
             <div className="grid gap-2 sm:flex">
               <input
@@ -452,21 +451,6 @@ function NotificationPrefs({
             </div>
           </div>
         )}
-        <label
-          className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 rounded border border-brand-text/10 bg-brand-bg/40 p-3 ${phone ? "" : "opacity-60"}`}
-          title={phone ? undefined : "Vul je telefoonnummer in"}
-        >
-          <span className="text-sm">WhatsApp-berichten</span>
-          <input
-            type="checkbox"
-            disabled={!phone}
-            checked={wa}
-            onChange={(e) => {
-              setWa(e.target.checked);
-              save({ whatsapp_opt_in: e.target.checked, marketing_email_opt_in: mk });
-            }}
-          />
-        </label>
         <label className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 rounded border border-brand-text/10 bg-brand-bg/40 p-3">
           <span className="text-sm">Nieuwsbrief en aanbiedingen</span>
           <input
@@ -474,7 +458,7 @@ function NotificationPrefs({
             checked={mk}
             onChange={(e) => {
               setMk(e.target.checked);
-              save({ whatsapp_opt_in: wa, marketing_email_opt_in: e.target.checked });
+              save({ marketing_email_opt_in: e.target.checked });
             }}
           />
         </label>
