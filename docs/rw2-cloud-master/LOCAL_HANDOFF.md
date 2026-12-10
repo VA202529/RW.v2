@@ -59,3 +59,9 @@ Controleer de voor de omgeving toepasselijke Mollie OAuth-scopes voordat Local d
 ## M19 maandoverzicht
 
 `admin-finance` accepteert `{ action: "monthly_overview", from: "YYYY-MM-01", offset: 0 }`. De grenzen zijn lokale middernacht in Europe/Amsterdam. Boekingswaarde volgt afspraakdatum en bekende prijs-snapshots. Ontvangen geld volgt betaaldatum, afrekening volgt de uitbetaaldatum, en facturen volgen de factuurperiode. De detailpagina bevat maximaal honderd betaalregels met stabiele volgorde. Rapporteer waarden met onbekende historische prijzen of ontbrekende afrekeningen als onvolledig. Het contract stelt geen fiscale omzet vast.
+
+## M20 adminassistent
+
+Gebruik `ai-gateway` met `{ mode: "ADMIN_AI", message, conversation_id? }` en de ingelogde admin. De bestaande RWFlow-interface gebruikt dit contract. RWReplit kan zijn snapshot-aanroep vervangen door deze servergestuurde variant. De gateway staat per admin 40 aanvragen per UTC-dag toe. OpenRouter bepaalt alleen de presentatievorm. De backend gebruikt de bestaande planning en financiële functie voor feitelijke antwoorden.
+
+Voor roostermutaties gebruikt de UI de bestaande canonieke adapter `admin-manage-availability`: eerst `{ action: "preview_planning_proposal", payload: { proposal } }`, toon de voorspelde gevolgen, en roep pas na een afzonderlijke klik `{ action: "apply_planning_preview", payload: { preview_id, confirmation_token, idempotency_key } }` aan. De bestaande SQL verifieert actor, token, expiratie, actuele planning en idempotentie. Vrije AI-tekst wordt nog niet automatisch omgezet naar een mutatievoorstel. Houd dit pad uitgeschakeld in de chat totdat de RWReplit-kaart en stagingacceptatie gereed zijn.

@@ -134,7 +134,7 @@ export const adminAiTools: Record<string, AiToolDefinition> = {
     description: "Retrieve effective business hours for today.",
     readOnly: true,
     async execute(_args: Record<string, unknown>, _context: AiToolContext): Promise<AiToolResult> {
-      const date = amsterdamDateKey();
+      const date = addDays(amsterdamDateKey(), _args.tomorrow === true ? 1 : 0);
       const { data, error } = await serviceClient().rpc("rwcutzz_resolve_working_intervals", { p_date: date });
       if (error) throw error;
       const intervals = (data ?? []).map((interval: Record<string, any>) => ({
@@ -143,6 +143,22 @@ export const adminAiTools: Record<string, AiToolDefinition> = {
         source: interval.source,
       }));
       return { tool_name: "get_business_hours", data: { date, timezone: TZ, is_closed: intervals.length === 0, intervals } };
+    },
+  },
+
+  get_week_received: {
+    name: "get_week_received",
+    description: "Retrieve recorded cash receipts for the current Amsterdam calendar week.",
+    readOnly: true,
+    async execute(): Promise<AiToolResult> {
+      const today = amsterdamDateKey();
+      const weekday = new Date(today).getUTCDay();
+      const from = addDays(today, -((weekday + 6) % 7));
+      const { data, error } = await serviceClient().rpc("rwcutzz_monthly_financial_overview", {
+        p_from: from, p_to: addDays(from, 7), p_offset: 0,
+      });
+      if (error || !data?.cash_activity) throw error ?? new Error("FINANCE_UNAVAILABLE");
+      return { tool_name: "get_week_received", data: { from, received_cents: data.cash_activity.received_cents } };
     },
   },
 
@@ -162,8 +178,9 @@ export const adminAiTools: Record<string, AiToolDefinition> = {
 export function chooseAdminTool(message: string, requestedTool?: string) {
   if (requestedTool) return requestedTool;
   const text = message.toLowerCase();
+  if (/ontvangen|betalingen|omzet/.test(text)) return "get_week_received";
   if (text.includes("dienst")) return "get_services";
-  if (text.includes("rooster") || text.includes("planning") || text.includes("beschikbaar") || text.includes("sluit")) return "get_planning_range";
+  if (text.includes("blokkeer") || text.includes("rooster") || text.includes("planning") || text.includes("beschikbaar") || text.includes("sluit")) return "get_planning_range";
   if (text.includes("open") || text.includes("wanneer ben ik") || text.includes("opening")) return "get_business_hours";
   if (text.includes("volgende afspraak") || text.includes("eerstvolgende")) return "get_next_booking";
   if (text.includes("vandaag") || text.includes("wie komt")) return "get_today_schedule";
