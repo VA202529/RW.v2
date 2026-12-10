@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Turnstile } from "@/components/Turnstile";
 import type { Guest } from "@/lib/api/types";
@@ -37,6 +37,7 @@ export function GuestForm({
   disabled?: boolean;
   initial?: Partial<Guest>;
 }) {
+  const id = useId();
   const [name, setName] = useState(initial?.full_name ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [countryCode, setCountryCode] = useState("NL");
@@ -77,22 +78,26 @@ export function GuestForm({
   return (
     <form onSubmit={submit} className="grid gap-4">
       <div>
-        <label className="text-xs uppercase tracking-widest text-brand-muted block mb-1">
+        <label htmlFor={`${id}-name`} className="text-xs uppercase tracking-widest text-brand-muted block mb-1">
           Naam *
         </label>
         <input
           required
+          id={`${id}-name`}
+          autoComplete="name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-full bg-brand-surface border border-brand-text/15 px-4 py-3 text-sm focus:outline-none focus:border-brand-accent rounded"
         />
       </div>
       <div>
-        <label className="text-xs uppercase tracking-widest text-brand-muted block mb-1">
+        <label htmlFor={`${id}-email`} className="text-xs uppercase tracking-widest text-brand-muted block mb-1">
           E-mailadres *
         </label>
         <input
           required
+          id={`${id}-email`}
+          autoComplete="email"
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -100,7 +105,7 @@ export function GuestForm({
         />
       </div>
       <div>
-        <label className="text-xs uppercase tracking-widest text-brand-muted block mb-1">
+        <label htmlFor={`${id}-phone`} className="text-xs uppercase tracking-widest text-brand-muted block mb-1">
           Telefoon (optioneel)
         </label>
         <div className="flex gap-2">
@@ -117,6 +122,8 @@ export function GuestForm({
             ))}
           </select>
           <input
+            id={`${id}-phone`}
+            autoComplete="tel-national"
             type="tel"
             value={localPhoneNumber}
             onChange={(e) => setLocalPhoneNumber(e.target.value)}
@@ -124,9 +131,6 @@ export function GuestForm({
             className="h-12 min-w-0 flex-1 rounded border border-brand-text/15 bg-brand-surface px-4 text-sm focus:outline-none focus:border-brand-accent"
           />
         </div>
-        <p className="text-[11px] text-brand-muted mt-1">
-          Optioneel
-        </p>
         {!phoneIsEmpty && !phoneIsValid && (
           <p className="text-[11px] text-red-600 mt-1">
             Vul een geldig telefoonnummer in (bijv. 0612345678)
@@ -169,7 +173,7 @@ export function GuestForm({
         }}
       />
 
-      {err && <p className="text-sm text-red-600">{err}</p>}
+      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
 
       <button
         type="submit"

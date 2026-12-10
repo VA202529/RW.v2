@@ -14,7 +14,6 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { CartProvider } from "../lib/cart";
 import { CartDrawer } from "../components/CartDrawer";
-import { CookieConsent } from "../components/CookieConsent";
 import { businessConfig } from "../config/business";
 import { jsonLdScript } from "../seo/metadata";
 import { websiteJsonLd } from "../seo/structured-data";
@@ -152,7 +151,6 @@ function RootComponent() {
           <Outlet />
         </main>
         <CartDrawer />
-        <CookieConsent />
         <Toaster position="top-center" richColors />
       </CartProvider>
     </QueryClientProvider>

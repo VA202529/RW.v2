@@ -28,7 +28,7 @@ const description =
   "Boek online een afspraak bij RW CUTZZ in Amsterdam-Noord voor knippen, baardtrimmen, kids cuts of design lines.";
 
 export const Route = createFileRoute("/boeken/")({
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>): { service?: string } => ({
     service: typeof s.service === "string" ? s.service : undefined,
   }),
   head: () =>
