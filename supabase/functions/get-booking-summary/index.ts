@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
       checkout_state: checkoutState,
       expires_at: booking.expires_at,
       server_now: new Date().toISOString(),
-      duration_minutes: Number(service?.duration_minutes ?? Math.round((new Date(booking.ends_at).getTime() - new Date(booking.starts_at).getTime()) / 60000)),
+      duration_minutes: Math.round((Date.parse(booking.ends_at) - Date.parse(booking.starts_at)) / 60000),
       deposit_cents: depositCents,
       remaining_cents: Math.max(priceCents - depositCents, 0),
       paid_deposit_cents: payment?.status === "paid" ? Number(payment.amount_cents ?? 0) : 0,
