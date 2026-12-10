@@ -36,22 +36,22 @@ export type Guest = {
   terms_accepted: true;
 };
 
-export type UpcomingBooking = {
+export type AccountBooking = {
   id: string;
   service_name: string;
   starts_at: string;
+  ends_at: string;
   deposit_cents: number;
-  remaining_cents: number;
+  total_cents: number | null;
+  remaining_cents: number | null;
+  payment_amount_cents: number | null;
+  payment_status: string | null;
+  paid_at: string | null;
   status: string;
 };
 
-export type PastBooking = {
-  id: string;
-  service_name: string;
-  starts_at: string;
-  status: "confirmed" | "completed" | "cancelled" | "no_show" | "superseded";
-  has_review: boolean;
-};
+export type UpcomingBooking = AccountBooking;
+export type PastBooking = AccountBooking & { has_review: boolean };
 
 export type OrderSummary = {
   id: string;
