@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/client";
 import { dutchDate, euros } from "@/lib/format";
 import { routeHead } from "@/seo/metadata";
+import { storedBookingToken } from "@/lib/booking-session";
 
 export const Route = createFileRoute("/annuleer")({
   validateSearch: (s: Record<string, unknown>) => ({
@@ -41,7 +42,7 @@ function ManageBookingPage() {
 
   const summaryQuery = useQuery({
     queryKey: ["manage-booking", booking, token],
-    queryFn: () => getBookingSummary({ booking_id: booking!, cancellation_token: token }),
+    queryFn: () => getBookingSummary({ booking_id: booking!, cancellation_token: token ?? storedBookingToken(booking!) }),
     enabled: Boolean(booking),
     retry: false,
   });
@@ -77,7 +78,7 @@ function ManageBookingPage() {
       const result = await rescheduleBooking({
         booking_id: summary.booking_id,
         new_starts_at: slot,
-        cancellation_token: token,
+        cancellation_token: token ?? storedBookingToken(summary.booking_id),
       });
       setMessage(`Je afspraak is verzet naar ${dutchDate(result.starts_at ?? slot)}.`);
       setMode("summary");
@@ -97,7 +98,7 @@ function ManageBookingPage() {
       const result = await cancelBooking({
         booking_id: summary.booking_id,
         action: "refund",
-        cancellation_token: token,
+        cancellation_token: token ?? storedBookingToken(summary.booking_id),
       });
       const refundText =
         result.refund_status === "refunded"
@@ -154,7 +155,7 @@ function ManageBookingPage() {
                   <Info label="Datum en tijd" value={dutchDate(summary.starts_at)} />
                   <Info label="Duur" value={`${summary.duration_minutes} minuten`} />
                   <Info label="Aanbetaling" value={euros(summary.deposit_cents)} />
-                  <Info label="Nog te voldoen" value={euros(summary.remaining_cents)} />
+                  <Info label="Nog te voldoen" value={summary.remaining_cents == null ? "Niet vastgelegd" : euros(summary.remaining_cents)} />
                 </div>
                 <p className="mt-5 rounded-lg bg-brand-bg p-4 text-sm text-brand-muted">{stateText}</p>
               </div>

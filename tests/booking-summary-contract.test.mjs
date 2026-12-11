@@ -130,3 +130,29 @@ test("only owner of provider-verified payment receives a paid document", async (
     paid = original;
   }
 });
+
+test("summary uses the stored price and actual payment, leaving unknown historical prices empty", async () => {
+  reset();
+  caller = ownerId;
+  booking.status = "confirmed";
+  booking.services = { name: "Test", price_cents: 4800 };
+  paid = {
+    id: "fixture-payment", status: "paid", amount_cents: 600, payment_provider: "mollie",
+    provider_status: "paid", mollie_payment_id: "fixture-mollie", paid_at: "2030-01-03T10:00:00Z",
+    service_price_snapshot: 3000,
+  };
+  const lookup = async () => (await request({ booking_id: bookingId })).json();
+  const historical = await lookup();
+  assert.equal(historical.total_cents, 3000);
+  assert.equal(historical.remaining_cents, 2400);
+  assert.equal(historical.receipt.remaining_cents, 2400);
+  paid.service_price_snapshot = null;
+  const unknown = await lookup();
+  assert.equal(unknown.total_cents, null);
+  assert.equal(unknown.remaining_cents, null);
+  assert.equal(unknown.receipt.remaining_cents, null);
+  paid.provider_status = "refund_pending";
+  const refund = await lookup();
+  assert.equal(refund.checkout_state, "refund_pending");
+  assert.equal(refund.receipt, null);
+});

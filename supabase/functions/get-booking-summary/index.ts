@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
     const userId = await authUserId(req);
     const { data: booking, error } = await supabase
       .from("bookings")
-      .select("id,customer_id,service_id,starts_at,ends_at,status,expires_at,deposit_cents,cancel_token,customers(auth_user_id),services(id,name,price_cents,duration_minutes)")
+      .select("id,customer_id,service_id,starts_at,ends_at,status,expires_at,deposit_cents,cancel_token,customers(auth_user_id),services(name)")
       .eq("id", bookingId)
       .maybeSingle();
     if (error) throw error;
@@ -71,8 +71,12 @@ Deno.serve(async (req) => {
 
     const beforeDeadline = new Date(booking.starts_at).getTime() > Date.now() + 24 * 60 * 60 * 1000;
     const active = booking.status === "confirmed";
-    const priceCents = Number(service?.price_cents ?? 0);
+    const priceCents = typeof payment?.service_price_snapshot === "number" ? payment.service_price_snapshot : null;
     const depositCents = Number(booking.deposit_cents ?? 0);
+    const paidCents = payment?.status === "paid" ? Number(payment.amount_cents ?? 0) : 0;
+    const remainingCents = priceCents !== null && checkoutState === "paid"
+      ? Math.max(priceCents - paidCents, 0)
+      : null;
     const verifiedProviderPayment = payment?.payment_provider === "mollie"
       ? Boolean(payment.mollie_payment_id)
       : payment?.payment_provider === "stripe" && Boolean(payment.stripe_payment_intent_id);
@@ -82,8 +86,7 @@ Deno.serve(async (req) => {
         id: payment.id,
         paid_at: payment.paid_at,
         amount_cents: payment.amount_cents,
-        remaining_cents: typeof payment.service_price_snapshot === "number"
-          ? Math.max(0, payment.service_price_snapshot - depositCents) : null,
+        remaining_cents: remainingCents,
       }
       : null;
     return noStoreJson({
@@ -100,8 +103,9 @@ Deno.serve(async (req) => {
       server_now: new Date().toISOString(),
       duration_minutes: Math.round((Date.parse(booking.ends_at) - Date.parse(booking.starts_at)) / 60000),
       deposit_cents: depositCents,
-      remaining_cents: Math.max(priceCents - depositCents, 0),
-      paid_deposit_cents: payment?.status === "paid" ? Number(payment.amount_cents ?? 0) : 0,
+      total_cents: priceCents,
+      remaining_cents: remainingCents,
+      paid_deposit_cents: paidCents,
       payment_provider: payment?.payment_provider ?? null,
       payment_status: payment?.status ?? null,
       before_cancellation_deadline: beforeDeadline,

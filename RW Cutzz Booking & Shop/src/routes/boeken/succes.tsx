@@ -7,6 +7,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { getBookingSummary } from "@/lib/api/client";
 import { bookingReturnState } from "@/lib/booking-return";
 import { bookingCalendar } from "@/lib/booking-calendar";
+import { bookingReceipt } from "@/lib/booking-receipt";
+import { storedBookingToken } from "@/lib/booking-session";
 import { downloadFile } from "@/lib/download";
 import { businessConfig, formatActiveAddress } from "@/config/business";
 import { euros } from "@/lib/format";
@@ -101,13 +103,7 @@ function Success() {
     retry: false,
     gcTime: 0,
     queryFn: async () => {
-      let token: string | undefined;
-      try {
-        token = sessionStorage.getItem("rwcutzz.booking." + id) ?? undefined;
-      } catch {
-        // Storage can be disabled. The endpoint still verifies the signed-in customer.
-      }
-      const result = await getBookingSummary({ booking_id: id!, cancellation_token: token });
+      const result = await getBookingSummary({ booking_id: id!, cancellation_token: storedBookingToken(id!) });
       if (result?.status !== 200 || result.booking_id !== id) {
         throw new Error("Onbekende afspraakstatus");
       }
@@ -157,7 +153,11 @@ function Success() {
                 <dt>Tijd</dt><dd>{appointmentTime.format(new Date(data.starts_at))}–{appointmentTime.format(new Date(data.ends_at))} ({data.duration_minutes} min)</dd>
                 <dt>Locatie</dt><dd><a className="underline" href={businessConfig.activeLocation.mapsUrl}>{location}</a></dd>
                 <dt>Afspraakstatus</dt><dd>Bevestigd</dd>
-                <dt>Betaalstatus</dt><dd>{state === "confirmed" ? `Betaald: ${euros(data.paid_deposit_cents)}` : "Geen aanbetaling vereist"}</dd>
+                <dt>Betaalstatus</dt><dd>{state === "confirmed" ? "Aanbetaling betaald" : "Geen aanbetaling vereist"}</dd>
+                <dt>Totale prijs</dt><dd>{data.total_cents == null ? "Niet vastgelegd" : euros(data.total_cents)}</dd>
+                <dt>Aanbetaling</dt><dd>{euros(data.deposit_cents)}</dd>
+                <dt>Ontvangen betaling</dt><dd>{euros(data.paid_deposit_cents)}</dd>
+                <dt>Nog te betalen</dt><dd>{data.total_cents == null || data.remaining_cents == null ? "Niet vastgelegd" : euros(data.remaining_cents)}</dd>
               </dl>
               <button type="button" className="mt-4 min-h-11 rounded border px-4" onClick={() => {
                 downloadFile("rw-cutzz-afspraak.ics", bookingCalendar({
@@ -166,6 +166,18 @@ function Success() {
                 }), "text/calendar;charset=utf-8");
               }}>Zet in mijn agenda</button>
               <p className="mt-2 text-xs text-brand-muted">Download het agendabestand en open het in je agenda.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(data.can_cancel || data.can_reschedule) && (
+                  <Link to="/annuleer" search={{ booking: data.booking_id }} className="flex min-h-11 items-center rounded border px-4">
+                    Bekijk en beheer je afspraak
+                  </Link>
+                )}
+                {data.receipt && data.payment_status === "paid" && (
+                  <button type="button" className="min-h-11 rounded border px-4" onClick={() => {
+                    downloadFile("rw-cutzz-betaalbewijs.txt", bookingReceipt(data), "text/plain;charset=utf-8");
+                  }}>Download betaalbewijs</button>
+                )}
+              </div>
             </section>
           )}
           <div className="flex flex-wrap gap-3 justify-center">
@@ -178,7 +190,7 @@ function Success() {
               to="/account"
               className="border border-brand-text/20 px-6 py-3 text-xs font-bold uppercase tracking-widest"
             >
-              Bekijk je afspraken
+              Ga naar mijn dashboard
             </Link>
           </div>
           {confirmed && <InstallPromptBanner />}

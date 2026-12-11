@@ -90,7 +90,8 @@ export type ManageBookingSummary = {
   booking_status: "pending_payment" | "confirmed" | "completed" | "cancelled" | "no_show" | "superseded" | "refunded_conflict";
   duration_minutes: number;
   deposit_cents: number;
-  remaining_cents: number;
+  total_cents?: number | null;
+  remaining_cents: number | null;
   paid_deposit_cents: number;
   expires_at?: string | null;
   server_now?: string;
