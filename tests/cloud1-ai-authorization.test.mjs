@@ -15,10 +15,17 @@ mock.module("../supabase/functions/_shared/supabase.ts",{
       calls.push([name,input]);
       if(name==="rwcutzz_reserve_ai_request")return {data:true};
       if(name==="rwcutzz_preview_tactical_planning")return {data:{status:200,preview_id:actor}};
+      if(name==="rwcutzz_available_slots")return {data:{status:200,slots:[{starts_at:"2030-01-03T11:00:00Z"}]}};
       if(name==="rwcutzz_apply_tactical_planning")return {data:{status:200,code:"APPLIED",preview_id:actor}};
       throw Error("Unexpected RPC");
     },
-    from:()=>({insert:()=>({select:()=>({single:async()=>({data:{id:actor}})}),then(resolve){resolve({});}})}),
+    from(table){
+      if(table==="services"){
+        const chain={select:()=>chain,eq:()=>chain,order:()=>chain,limit:async()=>({data:[{id:actor,name:"Synthetische coupe"}]})};
+        return chain;
+      }
+      return {insert:()=>({select:()=>({single:async()=>({data:{id:actor}})}),then(resolve){resolve({});}})};
+    },
   })},
 });
 await import("../supabase/functions/ai-gateway/index.ts");
@@ -52,4 +59,16 @@ test("nonadmins, public and unknown tools cannot invoke a planning write",async(
   admin=true;
   assert.equal((await post(gateway,{mode:"ADMIN_AI",message:"Sluit morgen",requested_tool:"rwcutzz_apply_tactical_planning"})).status,400);
   assert.deepEqual(calls.map(([name])=>name),["rwcutzz_reserve_ai_request"]);
+});
+
+test("an explicit service name reads canonical slots without a planning write",async()=>{
+  admin=true;
+  calls.length=0;
+  const response=await post(gateway,{mode:"ADMIN_AI",message:"Welke tijden zijn 2030-01-03 vrij voor Synthetische coupe?"});
+  const result=await response.json();
+  assert.equal(response.status,200);
+  assert.match(result.answer,/12:00/);
+  assert.deepEqual(calls.at(-1),["rwcutzz_available_slots",{
+    p_service_id:actor,p_from:"2030-01-03",p_to:"2030-01-03",p_public:false,p_exclude_booking_id:null,
+  }]);
 });
