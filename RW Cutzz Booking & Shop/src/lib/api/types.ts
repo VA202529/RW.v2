@@ -94,7 +94,8 @@ export type ManageBookingSummary = {
   paid_deposit_cents: number;
   expires_at?: string | null;
   server_now?: string;
-  checkout_state?: "required" | "pending" | "paid" | "failed" | "canceled" | "expired" | "refunded";
+  checkout_state?: "required" | "pending" | "paid" | "failed" | "canceled" | "expired"
+    | "refund_pending" | "partially_refunded" | "refunded";
   payment_provider?: "stripe" | "mollie" | "credit" | null;
   payment_status?: "pending" | "paid" | "refunded" | "partially_refunded" | "failed" | null;
   before_cancellation_deadline: boolean;

@@ -58,7 +58,9 @@ Deno.serve(async (req) => {
 
     const holdExpired = booking.status === "pending_payment" &&
       booking.expires_at && Date.parse(booking.expires_at) <= Date.now();
-    const checkoutState = payment?.status === "paid" ? "paid"
+    const checkoutState = payment?.provider_status === "refund_pending" ? "refund_pending"
+      : payment?.status === "paid" ? "paid"
+      : payment?.status === "partially_refunded" ? "partially_refunded"
       : payment ? "refunded"
       : attempt?.provider_status === "canceled" ? "canceled"
       : attempt?.provider_status === "expired" ? "expired"

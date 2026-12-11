@@ -132,6 +132,9 @@ function Success() {
     cancelled: "Afspraak geannuleerd",
     expired: "Reservering verlopen",
     paid: "Betaling ontvangen, afspraak wordt gecontroleerd",
+    refund_pending: "Terugbetaling in afwachting",
+    partially_refunded: "Betaling gedeeltelijk terugbetaald",
+    refunded: "Betaling terugbetaald",
     unknown: "Afspraakstatus onbekend",
   };
   return (
