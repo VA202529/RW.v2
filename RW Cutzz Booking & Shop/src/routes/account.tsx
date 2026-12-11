@@ -175,8 +175,12 @@ function Dashboard({ accountId, onSignOut }: { accountId: string; onSignOut: () 
   } = data;
 
   const visiblePastBookings = past_bookings.filter((booking) =>
-    ["confirmed", "completed", "cancelled", "no_show", "refunded_conflict"].includes(booking.status),
+    ["confirmed", "completed", "no_show", "refunded_conflict"].includes(booking.status),
   );
+  const cancelledBookings = past_bookings.filter((booking) => booking.status === "cancelled");
+  const payments = [...upcoming_bookings, ...past_bookings]
+    .filter((booking) => booking.payment_status !== null)
+    .sort((left, right) => (right.paid_at ?? "").localeCompare(left.paid_at ?? ""));
   const upcomingCount = upcoming_bookings?.length ?? 0;
   const pastCount = visiblePastBookings?.length ?? 0;
   const orderCount = orders?.length ?? 0;
@@ -217,7 +221,7 @@ function Dashboard({ accountId, onSignOut }: { accountId: string; onSignOut: () 
               >
                 <div className="min-w-0">
                   {index === 0 && <p className="text-xs font-semibold">Eerstvolgende afspraak</p>}
-                  <BookingDetails booking={b} />
+                  <BookingDetails booking={b} showCurrentLocation />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {b.payment_status === "paid" && <ReceiptButton bookingId={b.id} />}
@@ -264,6 +268,40 @@ function Dashboard({ accountId, onSignOut }: { accountId: string; onSignOut: () 
                   </span>
                   {b.payment_status === "paid" && <ReceiptButton bookingId={b.id} />}
                 </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {cancelledBookings.length > 0 && (
+        <section>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold mb-4">Geannuleerde afspraken</h2>
+          <ul className="divide-y divide-brand-text/10 border border-brand-text/10 rounded-lg bg-brand-surface">
+            {cancelledBookings.map((booking) => (
+              <li key={booking.id} className="p-4 min-w-0">
+                <BookingDetails booking={booking} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <h2 className="font-display text-2xl sm:text-3xl font-bold mb-4">Betaalgeschiedenis</h2>
+        {payments.length === 0 ? <EmptyState title="Geen betalingen bij je afspraken." /> : (
+          <ul className="divide-y divide-brand-text/10 border border-brand-text/10 rounded-lg bg-brand-surface">
+            {payments.map((booking) => (
+              <li key={booking.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold break-words">{booking.service_name}</p>
+                  <p className="text-sm">{paymentStatusLabel(booking.payment_status)}
+                    {booking.payment_status === "paid" && booking.payment_amount_cents != null &&
+                      ` · ${euros(booking.payment_amount_cents)}`}
+                    {booking.paid_at && ` · ${dutchDateShort(booking.paid_at)}`}
+                  </p>
+                </div>
+                {booking.payment_status === "paid" && <ReceiptButton bookingId={booking.id} />}
               </li>
             ))}
           </ul>
@@ -381,24 +419,24 @@ function Dashboard({ accountId, onSignOut }: { accountId: string; onSignOut: () 
   );
 }
 
-function BookingDetails({ booking }: { booking: AccountBooking }) {
+function BookingDetails({ booking, showCurrentLocation = false }: { booking: AccountBooking; showCurrentLocation?: boolean }) {
   const localTime = new Intl.DateTimeFormat("nl-NL", { timeStyle: "short", timeZone: "Europe/Amsterdam" });
   const ends = Date.parse(booking.ends_at);
   const duration = Math.round((ends - Date.parse(booking.starts_at)) / 60000);
   const paid = booking.payment_status === "paid";
-  const paymentLabels: Record<string, string> = {
-    paid: "Betaald", pending: "In afwachting", failed: "Mislukt", refunded: "Terugbetaald",
-    partially_refunded: "Deels terugbetaald", refund_pending: "In beoordeling",
-  };
   return (
     <>
       <p className="font-display text-xl break-words">{booking.service_name}</p>
       <p className="text-sm">{dutchDate(booking.starts_at)}
         {duration > 0 && ` – ${localTime.format(ends)} (${duration} min)`}</p>
-      <a className="text-sm underline" href={businessConfig.activeLocation.mapsUrl}>{formatActiveAddress()}</a>
+      {showCurrentLocation && (
+        <a className="text-sm underline" href={businessConfig.activeLocation.mapsUrl}>
+          Huidige salonlocatie · {formatActiveAddress()}
+        </a>
+      )}
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <dt>Afspraakstatus</dt><dd>{bookingStatusLabel(booking.status)}</dd>
-        <dt>Betaalstatus</dt><dd>{paymentLabels[booking.payment_status ?? ""] ?? "Geen betaling geregistreerd"}</dd>
+        <dt>Betaalstatus</dt><dd>{paymentStatusLabel(booking.payment_status)}</dd>
         <dt>Totaalprijs</dt><dd>{booking.total_cents == null ? "Niet vastgelegd" : euros(booking.total_cents)}</dd>
         <dt>Aanbetaling</dt><dd>{euros(booking.deposit_cents)}</dd>
         {paid && booking.payment_amount_cents != null && <><dt>Ontvangen</dt><dd>{euros(booking.payment_amount_cents)}</dd></>}
@@ -406,6 +444,14 @@ function BookingDetails({ booking }: { booking: AccountBooking }) {
       </dl>
     </>
   );
+}
+
+function paymentStatusLabel(status: string | null) {
+  const labels: Record<string, string> = {
+    paid: "Betaald", pending: "In afwachting", failed: "Mislukt", refunded: "Terugbetaald",
+    partially_refunded: "Deels terugbetaald", refund_pending: "Terugbetaling in afwachting",
+  };
+  return status ? labels[status] ?? "Onbekende betaalstatus" : "Geen betaling geregistreerd";
 }
 
 function bookingStatusLabel(status: string) {
