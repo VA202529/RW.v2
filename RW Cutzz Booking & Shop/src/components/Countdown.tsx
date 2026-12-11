@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { holdSecondsRemaining } from "@/lib/booking-hold-clock";
 
 export function Countdown({
   deadline,
@@ -8,19 +9,28 @@ export function Countdown({
   onExpire?: () => void;
 }) {
   const [remaining, setRemaining] = useState(() =>
-    Math.max(0, Math.ceil((deadline - performance.now()) / 1000)),
+    holdSecondsRemaining(deadline, performance.now()),
   );
 
   useEffect(() => {
-    const t = setInterval(() => {
-      const r = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+    let expired = false;
+    const update = () => {
+      if (expired) return;
+      const r = holdSecondsRemaining(deadline, performance.now());
       setRemaining(r);
       if (r === 0) {
+        expired = true;
         clearInterval(t);
         onExpire?.();
       }
-    }, 1000);
-    return () => clearInterval(t);
+    };
+    const t = setInterval(update, 1000);
+    document.addEventListener("visibilitychange", update);
+    update();
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", update);
+    };
   }, [deadline, onExpire]);
 
   const m = Math.floor(remaining / 60);
