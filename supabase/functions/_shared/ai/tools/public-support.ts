@@ -1,14 +1,15 @@
 import type { serviceClient } from "../../supabase.ts";
 import { isDateKey } from "../../finance-period.ts";
 
-export const PUBLIC_INTENTS = ["services", "hours", "slots", "location", "booking", "terms", "contact"] as const;
+export const PUBLIC_INTENTS = ["services", "hours", "slots", "location", "booking", "terms", "privacy", "contact"] as const;
 type PublicIntent = typeof PUBLIC_INTENTS[number];
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const tz = "Europe/Amsterdam";
 
 export function fallbackPublicIntent(message: string): PublicIntent {
-  if (/privacy|voorwaarden|no.show|annuler/.test(message)) return "terms";
+  if (/privacy/.test(message)) return "privacy";
+  if (/voorwaarden|no.show|annuler/.test(message)) return "terms";
   if (/waar|adres|locatie|route/.test(message)) return "location";
   if (/beschikbaar|tijdslot|vrije tijd/.test(message)) return "slots";
   if (/open|openingstijd|gesloten/.test(message)) return "hours";
@@ -28,6 +29,7 @@ export async function publicSupport(
 ) {
   if (intent === "location") return help("Bekijk het actuele adres en de route op de contactpagina.", "Adres en route", "/contact");
   if (intent === "terms") return help("De voorwaardenpagina bevat het actuele boekings- en annuleringsbeleid.", "Voorwaarden", "/voorwaarden");
+  if (intent === "privacy") return help("Op de privacypagina staat hoe RW CUTZZ je gegevens verwerkt.", "Privacybeleid", "/privacy");
   if (intent === "booking") return help("Kies een behandeling en een vrij tijdslot. Vóór betaling zie je het bedrag van de aanbetaling.", "Afspraak boeken", "/boeken");
   if (intent === "contact") return help("Neem rechtstreeks contact op met RW CUTZZ als je vraag niet is opgelost.", "Contact", "/contact");
 

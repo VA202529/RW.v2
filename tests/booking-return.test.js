@@ -15,7 +15,10 @@ const cases = [
   ["confirmed without payment evidence", { booking_status: "confirmed" }, "unknown"],
   ["confirmed without required deposit", { booking_status: "confirmed", deposit_cents: 0 }, "confirmed-no-deposit"],
   ["canceled booking with existing payment", { booking_status: "cancelled", checkout_state: "paid" }, "cancelled"],
-  ["refunded conflict", { booking_status: "refunded_conflict", checkout_state: "refunded" }, "unknown"],
+  ["refund awaiting review", { booking_status: "refunded_conflict", checkout_state: "refund_pending", payment_status: "paid" }, "refund_pending"],
+  ["cancelled appointment awaiting refund", { booking_status: "cancelled", checkout_state: "refund_pending" }, "refund_pending"],
+  ["refunded conflict", { booking_status: "refunded_conflict", checkout_state: "refunded" }, "refunded"],
+  ["partial refund stays distinct", { booking_status: "refunded_conflict", checkout_state: "partially_refunded" }, "partially_refunded"],
 ];
 
 for (const [label, response, expected] of cases) {

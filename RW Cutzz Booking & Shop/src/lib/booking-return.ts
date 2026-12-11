@@ -2,7 +2,11 @@ import type { ManageBookingSummary } from "./api/types";
 
 export function bookingReturnState(booking?: ManageBookingSummary | null) {
   if (!booking || booking.status !== 200) return "unknown";
+  if (booking.checkout_state === "refund_pending") return "refund_pending";
   if (booking.booking_status === "cancelled") return "cancelled";
+  if (booking.checkout_state === "refunded" || booking.checkout_state === "partially_refunded") {
+    return booking.checkout_state;
+  }
 
   const paid = booking.checkout_state === "paid" || booking.payment_status === "paid";
   if (booking.booking_status === "confirmed") {

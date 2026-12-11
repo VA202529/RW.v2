@@ -17,6 +17,7 @@ export async function processMolliePaymentById(
 ): Promise<MollieFinalizeResult> {
   const accessToken = await getMollieAccessToken(supabase);
   const payment = await mollieRequest<MolliePayment>(`/payments/${encodeURIComponent(paymentId)}`, {}, accessToken);
+  if (payment.id !== paymentId) throw new Error("Mollie payment identifier mismatch");
   const mode = mollieMode();
   if (payment.mode !== mode) throw new Error("Mollie payment mode mismatch");
   if (payment.amount?.currency !== "EUR") throw new Error("Unexpected Mollie currency");
@@ -24,7 +25,7 @@ export async function processMolliePaymentById(
   const { data: stored, error: storedError } = await supabase
     .from("payments")
     .select("id,booking_id,amount_cents,payment_mode,status")
-    .eq("mollie_payment_id", payment.id)
+    .eq("mollie_payment_id", paymentId)
     .eq("payment_provider", "mollie")
     .maybeSingle();
   if (storedError) throw storedError;

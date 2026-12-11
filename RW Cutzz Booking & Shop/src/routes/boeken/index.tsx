@@ -19,6 +19,7 @@ import {
   dutchError,
 } from "@/lib/api/client";
 import { euros, serviceDepositCents, dutchDate } from "@/lib/format";
+import { holdDeadline, holdSecondsRemaining } from "@/lib/booking-hold-clock";
 import type { Guest } from "@/lib/api/types";
 import { businessConfig, formatActiveAddress } from "@/config/business";
 import { jsonLdScript, routeHead } from "@/seo/metadata";
@@ -93,12 +94,6 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-function holdDeadline(expiresAt: string, serverNow: string) {
-  const millis = Date.parse(expiresAt) - Date.parse(serverNow);
-  if (!Number.isFinite(millis)) throw new Error("Ongeldige reserveringsdeadline.");
-  return performance.now() + Math.max(0, millis);
-}
-
 function Boeken() {
   const search = Route.useSearch();
   const nav = useNavigate();
@@ -121,6 +116,7 @@ function Boeken() {
         if (!id) return;
         const token = sessionStorage.getItem("rwcutzz.booking." + id);
         if (!token) return;
+        const requestStartedAt = performance.now();
         const received = await getBookingSummary({ booking_id: id, cancellation_token: token });
         if (!current) return;
         if (received.booking_id !== id || received.status !== 200) return;
@@ -132,7 +128,7 @@ function Boeken() {
         }
         dispatch({
           type: "hold", booking_id: id, cancellation_token: token,
-          deadline: holdDeadline(received.expires_at, received.server_now),
+          deadline: holdDeadline(received.expires_at, received.server_now, requestStartedAt),
           service_id: received.service_id, slot: received.starts_at, deposit_cents: received.deposit_cents,
         });
       } catch {
@@ -224,6 +220,7 @@ function Boeken() {
               onBack={() => dispatch({ type: "back" })}
               onSubmit={async (g, t) => {
                 try {
+                  const requestStartedAt = performance.now();
                   const res = await createBookingHold({
                     service_id: selectedService.id,
                     starts_at: state.slot!,
@@ -241,7 +238,7 @@ function Boeken() {
                     type: "hold",
                     booking_id: res.booking_id,
                     cancellation_token: res.cancel_token,
-                    deadline: holdDeadline(res.expires_at, res.server_now),
+                    deadline: holdDeadline(res.expires_at, res.server_now, requestStartedAt),
                     service_id: selectedService.id,
                     slot: state.slot!,
                     deposit_cents: res.deposit_cents,
@@ -569,6 +566,18 @@ function Step4({
   onConfirm: () => Promise<void>;
 }) {
   const [loading, setLoading] = useState(false);
+  const pay = async () => {
+    if (holdSecondsRemaining(deadline, performance.now()) === 0) {
+      onExpire();
+      return;
+    }
+    setLoading(true);
+    try {
+      await onConfirm();
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <div className="grid gap-6 pb-24 md:pb-0">
       <div className="bg-brand-surface border border-brand-text/10 rounded-lg p-5 sm:p-6">
@@ -611,11 +620,7 @@ function Step4({
       </div>
 
       <button
-        onClick={async () => {
-          setLoading(true);
-          await onConfirm();
-          setLoading(false);
-        }}
+        onClick={pay}
         disabled={loading}
         className="bg-brand-accent text-white px-8 py-4 text-xs font-bold uppercase tracking-widest rounded hover:glow-accent-lg transition disabled:opacity-50"
       >
@@ -624,11 +629,7 @@ function Step4({
 
       <div className="md:hidden fixed bottom-0 left-0 right-0 bg-brand-bg/95 backdrop-blur border-t border-brand-text/10 p-4 z-30">
         <button
-          onClick={async () => {
-            setLoading(true);
-            await onConfirm();
-            setLoading(false);
-          }}
+          onClick={pay}
           disabled={loading}
           className="w-full bg-brand-accent text-white px-6 py-3 text-xs font-bold uppercase tracking-widest rounded"
         >

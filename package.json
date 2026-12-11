@@ -11,7 +11,8 @@
     "migration:snapshot": "node migration/scripts/snapshot.mjs",
     "migration:dry-run": "node migration/scripts/dry-run.mjs",
     "migration:import": "node migration/scripts/import.mjs",
-    "migration:verify": "node migration/scripts/verify.mjs"
+    "migration:verify": "node migration/scripts/verify.mjs",
+    "typecheck:admin": "tsc -p tsconfig.admin.json --noEmit"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.5.7",
@@ -66,6 +67,8 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",

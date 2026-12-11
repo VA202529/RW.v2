@@ -90,11 +90,13 @@ export type ManageBookingSummary = {
   booking_status: "pending_payment" | "confirmed" | "completed" | "cancelled" | "no_show" | "superseded" | "refunded_conflict";
   duration_minutes: number;
   deposit_cents: number;
-  remaining_cents: number;
+  total_cents?: number | null;
+  remaining_cents: number | null;
   paid_deposit_cents: number;
   expires_at?: string | null;
   server_now?: string;
-  checkout_state?: "required" | "pending" | "paid" | "failed" | "canceled" | "expired" | "refunded";
+  checkout_state?: "required" | "pending" | "paid" | "failed" | "canceled" | "expired"
+    | "refund_pending" | "partially_refunded" | "refunded";
   payment_provider?: "stripe" | "mollie" | "credit" | null;
   payment_status?: "pending" | "paid" | "refunded" | "partially_refunded" | "failed" | null;
   before_cancellation_deadline: boolean;

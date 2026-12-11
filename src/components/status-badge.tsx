@@ -1,29 +1,35 @@
 import { cn } from "@/lib/utils";
-import type { BookingStatus } from "@/lib/mock-data";
 
-const bookingLabels: Record<BookingStatus, string> = {
+const bookingLabels: Record<string, string> = {
   confirmed: "Bevestigd",
   pending: "In afwachting",
+  pending_payment: "Betaling in afwachting",
   cancelled: "Geannuleerd",
   completed: "Voltooid",
+  no_show: "Niet verschenen",
+  superseded: "Verlopen",
+  refunded_conflict: "Betaling in beoordeling",
+  refund_pending: "Terugbetaling in afwachting",
 };
 
-const bookingStyles: Record<BookingStatus, string> = {
+const mutedStyle = "bg-muted text-muted-foreground border-border";
+const bookingStyles: Record<string, string> = {
   confirmed: "bg-success/15 text-success border-success/30",
   pending: "bg-warning/15 text-warning border-warning/30",
+  pending_payment: "bg-warning/15 text-warning border-warning/30",
   cancelled: "bg-destructive/15 text-destructive border-destructive/30",
-  completed: "bg-muted text-muted-foreground border-border",
+  refund_pending: "bg-warning/15 text-warning border-warning/30",
 };
 
-export function StatusBadge({ status }: { status: BookingStatus }) {
+export function StatusBadge({ status }: { status: string }) {
   return (
     <span
       className={cn(
         "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
-        bookingStyles[status],
+        Object.prototype.hasOwnProperty.call(bookingStyles, status) ? bookingStyles[status] : mutedStyle,
       )}
     >
-      {bookingLabels[status]}
+      {Object.prototype.hasOwnProperty.call(bookingLabels, status) ? bookingLabels[status] : "Onbekende status"}
     </span>
   );
 }
