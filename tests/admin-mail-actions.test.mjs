@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { adminMailAction } from "../supabase/functions/_shared/admin-mail-action.ts";
 
-function handler(name, authorized = true) {
+function handler(name, authorized = true, config = {}) {
   const calls = [];
   let receive;
   const db = {
@@ -12,20 +12,33 @@ function handler(name, authorized = true) {
       calls.push(["read", table]);
       return { select: () => ({ eq: () => ({ is: async () => ({ count: 8 }) }) }) };
     },
-    async rpc(method) {
+    async rpc(method, args) {
       calls.push(["rpc", method]);
+      if (method === "wp3_broadcast_recipients") {
+        return { data: { status: 200, recipients: config.recipients ?? [] } };
+      }
+      if (method === "wp3_log_broadcast") {
+        calls.push(["log-status", args.p_results.map(({ status }) => status)]);
+      }
       return { data: { payments: [] } };
     },
   };
   const resend = class {
     emails = { send: async (message) => { calls.push(["send", message.to]); return {}; } };
-    batch = { send: async () => { throw Error("Unexpected batch"); } };
+    batch = { send: async (messages) => {
+      if (!config.recipients) throw Error("Unexpected batch");
+      calls.push(["batch", messages.map(({ to }) => to)]);
+      return config.providerError
+        ? { error: "Synthetic provider failure" }
+        : { data: { data: messages.map(() => ({ id: "synthetic-message" })) } };
+    } };
   };
   const reply = (data, status) => Response.json(data, { status });
   const globals = {
     Deno: { serve: (fn) => { receive = fn; }, env: { get: (name) =>
       ({ RESEND_FROM_EMAIL: "sender@example.invalid", RESEND_API_KEY: "double",
-         RW_BROADCAST_TEST_EMAIL: "fixture@example.invalid" })[name] } },
+         RW_BROADCAST_TEST_EMAIL: config.testRecipient ?? "fixture@example.invalid",
+         RW_BROADCAST_SEND_ADMIN_IDS: config.allowedSenders })[name] } },
     adminMailAction, Resend: resend,
     renderEmailHtml: () => "", requireAdmin: async () => authorized ? "synthetic-admin" : null,
     handleOptions: () => null, json: reply, noStoreJson: reply, serviceClient: () => db,
@@ -81,4 +94,37 @@ test("an admin without broadcast-send authorization cannot dispatch to ordinary 
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { code: "BROADCAST_SEND_FORBIDDEN" });
   assert.deepEqual(fixture.calls, []);
+});
+
+test("authorized and confirmed broadcast uses only recipients returned by the database", async () => {
+  const fixture = handler("send-broadcast", true, {
+    allowedSenders: "other, synthetic-admin",
+    recipients: [{ email: "opted-in@example.invalid", customer_id: "synthetic-customer" }],
+  });
+  const payload = { action: "send", title: "Test", body: "Test", to: "other@example.invalid" };
+  assert.equal((await fixture.invoke(payload)).status, 400);
+  assert.deepEqual(fixture.calls, []);
+  const response = await fixture.invoke({ ...payload, confirm_send: true });
+  assert.deepEqual(await response.json(), { sent: 1, failed: 0 });
+  assert.deepEqual(fixture.calls, [
+    ["rpc", "wp3_broadcast_recipients"], ["batch", [["opted-in@example.invalid"]]],
+    ["rpc", "wp3_log_broadcast"], ["log-status", ["sent"]],
+  ]);
+});
+
+test("the test recipient setting cannot address multiple recipients", async () => {
+  const fixture = handler("send-broadcast", true, { testRecipient: "a@example.invalid,b@example.invalid" });
+  const response = await fixture.invoke({ action: "test", title: "Test", body: "Test" });
+  assert.equal(response.status, 409);
+  assert.deepEqual(fixture.calls, []);
+});
+
+test("broadcast provider failure records the message as failed", async () => {
+  const fixture = handler("send-broadcast", true, {
+    allowedSenders: "synthetic-admin", providerError: true,
+    recipients: [{ email: "opted-in@example.invalid", customer_id: "synthetic-customer" }],
+  });
+  const response = await fixture.invoke({ action: "send", confirm_send: true, title: "Test", body: "Test" });
+  assert.deepEqual(await response.json(), { sent: 0, failed: 1 });
+  assert.deepEqual(fixture.calls.at(-1), ["log-status", ["failed"]]);
 });
