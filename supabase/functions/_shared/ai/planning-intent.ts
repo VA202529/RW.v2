@@ -61,7 +61,7 @@ export function parsePlanningIntent(message: string, today = amsterdamDay()): Pl
     && /open|begin|sluit|tijden|planning|rooster|afspraken|agenda/.test(text);
   if (!intent && !read) return { kind: "other" };
   const clarify = (answer: string): PlanningIntent => ({kind:"clarify",answer});
-  if (intent && /\b(en daarna|en sluit|en open|en blokkeer|daarna|negeer|zonder bevestiging|api|sql|elke|iedere|weekrooster|eerder|later|vorige wijziging|overige|in die periode)\b/.test(text)) {
+  if (intent && /\b(en daarna|en sluit|en open|en blokkeer|daarna|negeer|zonder bevestiging|api|sql|elke|iedere|weekrooster|eerder|later|vorige wijziging|overige|in die periode|behalve|tenzij|mits)\b/.test(text)) {
     return clarify("Geef één concrete wijziging met datum en tijden. Gebruik Planning voor een terugkerend weekpatroon of een periode met verschillende weekdagen.");
   }
   const found = dates(text,today);
@@ -72,12 +72,15 @@ export function parsePlanningIntent(message: string, today = amsterdamDay()): Pl
   }
   if (read) return {kind:"read",from:date,to:end};
   if (date<today) return clarify("Kies een datum vanaf vandaag om de planning aan te passen.");
+  if (found.length === 2 && !/\btot\b|\b(?:deze|volgende) week\b/.test(text)) {
+    return clarify("Bedoel je een aaneengesloten periode of alleen de genoemde dagen?");
+  }
   if (/^verwijder\b.*(?:uitzondering|afwijking)/.test(text) && date===end) {
     return {kind:"write",proposal:{action:"delete_override",date}};
   }
   const withoutCalendarRange = text.replace(new RegExp(`\\bvan\\s+\\d{1,2}\\s+tot(?: en met)?\\s+\\d{1,2}\\s+(?:${months.join("|")})\\b`), "");
   if (/^(?:sluit|zet)\b/.test(text) && (/^sluit\b|\bgesloten\b/.test(text)) &&
-      !/\b(van|tussen)\s+\d{1,2}(?::|\s)/.test(withoutCalendarRange)) {
+      !/\b(van|tussen|om|vanaf|tot)\s+\d{1,2}(?::|\s|$)/.test(withoutCalendarRange.replace(/\b\d{4}-\d{2}-\d{2}\b/g, "").replace(new RegExp(`\\b\\d{1,2}\\s+(?:${months.join("|")})\\b`, "g"), ""))) {
     return {kind:"write",proposal:{action:"set_override",date,...(end===date?{}:{end_date:end}),intervals:[]}};
   }
   const spans = [...text.matchAll(times)];

@@ -77,3 +77,14 @@ test("Amsterdam date follows summer and winter offsets", () => {
   assert.equal(amsterdamDay(new Date("2026-07-12T22:30:00Z")), "2026-07-13");
   assert.equal(amsterdamDay(new Date("2026-12-12T22:30:00Z")), "2026-12-12");
 });
+
+test("specific closing time and non-contiguous date requests never become a whole-day closure", () => {
+  for (const message of [
+    "Sluit vrijdag om 15:00",
+    "Sluit vrijdag vanaf 15 uur",
+    "Sluit maandag en vrijdag",
+    "Sluit volgende week behalve woensdag",
+  ]) {
+    assert.equal(parsePlanningIntent(message, "2026-12-11").kind, "clarify", message);
+  }
+});
