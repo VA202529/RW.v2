@@ -168,7 +168,7 @@ function Success() {
               <p className="mt-2 text-xs text-brand-muted">Download het agendabestand en open het in je agenda.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {(data.can_cancel || data.can_reschedule) && (
-                  <Link to="/annuleer" search={{ booking: data.booking_id }} className="flex min-h-11 items-center rounded border px-4">
+                  <Link to="/annuleer" search={{ booking: data.booking_id, token: undefined }} className="flex min-h-11 items-center rounded border px-4">
                     Bekijk en beheer je afspraak
                   </Link>
                 )}
