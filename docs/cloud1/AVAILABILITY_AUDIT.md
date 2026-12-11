@@ -1,10 +1,25 @@
 # Beschikbaarheidsaudit Cloud 1
 
+## Cloud 1 eindkandidaat
+
+De historische matrix hieronder legt het uitgangspunt vast. De huidige kandidaat gebruikt één bevestigingspad voor weekregels, datumuitzonderingen, perioden, vakantie en tijdblokken. Periodes met gelijke prioriteit worden geweigerd als beide patronen op een werkelijk gemeenschappelijke datum een regel geven. Verschillende prioriteiten en datumuitzonderingen worden door de canonieke resolver afgehandeld. De kaart toont de winnende bron per datum en de publieke starttijden voor één actieve dienst binnen de boekingshorizon.
+
+De kalender behoudt dag-, week- en maandweergave en koppelt de gekozen datum aan roosteracties. De dagweergave toont beschikbare starttijden, blokken, toepasselijke periodes en betaalstatus uit gekoppelde betaalrecords. De bestaande afspraakdetails bieden de boekingshandelingen.
+
+De geïsoleerde SQL-tests toetsen boekingen, holds, publiceerbare slots, prioriteit, deelbewerkingen, realistische kalenderacties en rollback. De browserfixture loopt door weekbewerking, periode maken en bewerken, vakantie, blokkade en AI-bevestiging naar de agenda op zeven schermformaten. De browser gebruikt synthetische API-responses. Lokale geïntegreerde stagingacceptatie volgt.
+
+### Openbaar bronnenonderzoek
+
+De Cloud-proxy gaf `CONNECT tunnel failed, response 403` voor de publieke sites van Salonized, Booksy, Fresha, Treatwell, Cal.com, Easy!Appointments, Calendly en Square, en voor Reddit en het technische RFC 5545-artikel via icalendar.org. De oorspronkelijke content op die hosts blijft extern te verifiëren.
+
+- Het openbare Cal.diy-issue beschrijft een gemelde afwijking tussen de datumuitzondering en slots op de boekingspagina. De Cloud-suite vergelijkt daarom zowel het voorstel als het resultaat na bevestiging met dezelfde publieke resolver. [Cal.diy #26804](https://github.com/calcom/cal.diy/issues/26804)
+- De openbare Easy!Appointments-README beschrijft een configureerbaar afsprakensysteem en noemt bredere planningmogelijkheden. De README biedt geen gedragsbewijs voor overlappende uitzonderingen. [Easy!Appointments README](https://github.com/alextselegidis/easyappointments/blob/main/README.md)
+
 **GEDEELTELIJK vóór wijzigingen.** RWReplit heeft `/planning` en `/agenda`; `/ai-assistent` stuurde alleen een operationele samenvatting naar `admin-ai-assistant`. De kandidaat `e339dbd` brengt weekdagintervallen in periodeplanning. De officiële deployment op het admindomein en de status van de Vercel-preview zijn in deze sessie niet geverifieerd. De genoemde lokale commits waren niet toegankelijk op de opgehaalde refs.
 
 **Voldoende voor een professionele zelfstandige kapper? GEDEELTELIJK.** Dagelijkse basisacties zijn mogelijk. Een handmatig vooroverzicht van alle gevolgen, centraal vakantiebeheer en bewezen aansluiting op de geïntegreerde staging ontbreken. Cloud 1 voegt een bevestigde AI-route voor concrete datumacties toe, repareert de kalender-rangequery en verbetert de handmatige datumeditor.
 
-## Matrix
+## Historische matrix
 
 Aanwezig beschrijft de beschikbare RWReplit-kandidaat inclusief expliciet gemarkeerde Cloud-aanvullingen. Backend gekoppeld betekent dat een broncodetraject is vastgesteld. UI is code- of contractinspectie van die handeling; B is een echte Chromium-flow met synthetische API; SQL is geïsoleerde Postgres of bestaande suite. Een UI-test zegt op zichzelf niets over staging.
 

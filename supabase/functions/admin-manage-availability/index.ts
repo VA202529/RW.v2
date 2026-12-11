@@ -14,6 +14,22 @@ Deno.serve(async (req) => {
   const { action, ...rest } = body;
   const supabase = serviceClient();
 
+  if (action === "preview_tactical_planning") {
+    const proposal = body.payload?.proposal;
+    if (!proposal || typeof proposal !== "object" || Array.isArray(proposal)) {
+      return json({ code: "INVALID_PROPOSAL" }, 400, {}, req);
+    }
+    const token = planningToken();
+    // Only the AI gateway binds plans to an authenticated conversation.
+    const { conversation_id: _ignored, ...manualProposal } = proposal;
+    const { data, error } = await supabase.rpc("rwcutzz_preview_tactical_planning", {
+      p_actor: userId, p_proposal: manualProposal, p_token_hash: await planningTokenHash(token),
+    });
+    if (error || !data) return json({ code: "PLANNING_PREVIEW_UNAVAILABLE" }, 500, {}, req);
+    if (data.status !== 200) return json(data, data.status, {}, req);
+    return json({ ...data, proposal: manualProposal, confirmation_token: token }, 200, { "cache-control": "no-store" }, req);
+  }
+
   if (action === "preview_planning_proposal") {
     const proposal = body.payload?.proposal;
     if (!proposal || typeof proposal !== "object") return json({ code: "INVALID_PROPOSAL" }, 400, {}, req);

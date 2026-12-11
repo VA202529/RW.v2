@@ -1,10 +1,10 @@
 import { isDateKey } from "../finance-period.ts";
 
-const weekdays = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
+export const weekdays = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
 const months = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
 const time = "(\\d{1,2})(?::(\\d{2}))?(?:\\s*uur)?";
 const times = new RegExp(`(?:van|tussen)\\s+${time}\\s+(?:tot(?:\\s+en\\s+met)?|en)\\s+${time}`, "g");
-type Interval = { opens_at: string; closes_at: string };
+export type Interval = { opens_at: string; closes_at: string };
 export type TacticalProposal =
   | { action: "set_override"; date: string; end_date?: string; intervals: Interval[] }
   | { action: "delete_override"; date: string }
@@ -19,7 +19,7 @@ export function amsterdamDay(now = new Date()) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" }).format(now);
 }
 
-function addDays(date: string, days: number) {
+export function addDays(date: string, days: number) {
   return new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
 }
 
@@ -31,7 +31,7 @@ function formatTime(hour: string, minute = "00") {
   return Number(hour) < 24 && Number(minute) < 60 ? hour.padStart(2, "0") + ":" + minute : null;
 }
 
-function dates(text: string, today: string): string[] {
+export function dates(text: string, today: string): string[] {
   const numeric = [...text.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map((match) => match[0]);
   if (numeric.length) return numeric;
   const monthRange = text.match(new RegExp(`\\b(\\d{1,2})\\s+tot(?: en met)?\\s+(\\d{1,2})\\s+(${months.join("|")})(?:\\s+(\\d{4}))?\\b`));

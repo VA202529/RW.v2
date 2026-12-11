@@ -1,3 +1,4 @@
+import { isForbiddenPlanning, needsPlanningContext, parseAdvancedPlanning, type VerifiedChange } from "../_shared/ai/planning-advanced.ts";
 import { parsePlanningIntent } from "../_shared/ai/planning-intent.ts";
 import { planningToken, planningTokenHash } from "../_shared/planning-token.ts";
 import { authUserId } from "../_shared/auth.ts";
@@ -54,15 +55,26 @@ Deno.serve(async (req) => {
     await logMessage(conversationId, userId, "user", "Adminvraag ontvangen", {});
 
     if (!body.requested_tool) {
-      const intent = parsePlanningIntent(message);
-      if (intent.kind === "clarify") {
+      if (isForbiddenPlanning(message)) {
+        return json({ code: "TOOL_NOT_ALLOWED" }, 400, { "cache-control": "no-store" }, req);
+      }
+      let last: VerifiedChange | null = null;
+      if (body.conversation_id && needsPlanningContext(message)) {
+        const { data, error } = await serviceClient().rpc("rwcutzz_last_ai_planning", {
+          p_actor: userId, p_conversation: conversationId,
+        });
+        if (error) throw error;
+        last = data;
+      }
+      const intent = parseAdvancedPlanning(message, undefined, last) ?? parsePlanningIntent(message);
+      if (intent.kind === "clarify" || intent.kind === "inspect") {
         return json({ answer: intent.answer, conversation_id: conversationId }, 200, { "cache-control": "no-store" }, req);
       }
       if (intent.kind === "write") {
         toolName = "preview_tactical_planning";
         const confirmation = planningToken();
         const { data: preview, error } = await serviceClient().rpc("rwcutzz_preview_tactical_planning", {
-          p_actor: userId, p_proposal: intent.proposal, p_token_hash: await planningTokenHash(confirmation),
+          p_actor: userId, p_proposal: { ...intent.proposal, conversation_id: conversationId }, p_token_hash: await planningTokenHash(confirmation),
         });
         if (error || !preview) throw error ?? Error("MISSING_PLANNING_PREVIEW");
         await logToolCall({ conversationId, userId, toolName, status: preview.status === 200 ? "success" : "rejected",
