@@ -71,6 +71,33 @@ def concurrency():
     assert int(sql("-Atc", f"select count(*) from public.bookings where service_id='{service}' and status='confirmed'").stdout) == held
     print("DUPLICATE_CONFIRMED_BOOKINGS=0", flush=True)
 
+    tactical = sql("-Atc", "select to_regprocedure('public.rwcutzz_planning_bounds(jsonb)') is not null")
+    if tactical.stdout.strip() != b"t":
+        return
+
+    token = "b" * 64
+    day = "((now() at time zone 'Europe/Amsterdam')::date + 8)"
+    preview_ids = [
+        sql("-Atc", f"""
+            select public.rwcutzz_preview_tactical_planning('{actor}',
+                jsonb_build_object('action','set_override','date',{day},'intervals','[]'::jsonb,
+                    'note','Concurrent candidate {index}'),'{token}')->>'preview_id'
+        """).stdout.decode().strip()
+        for index in range(2)
+    ]
+    assert len(set(preview_ids)) == 2 and all(preview_ids), preview_ids
+
+    def apply_plan(index):
+        return sql("-Atc", f"""
+            select public.rwcutzz_apply_tactical_planning('{actor}','{preview_ids[index]}','{token}',
+                'concurrent-planning-fixture-{index}')->>'code'
+        """).stdout.decode().strip()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = sorted(pool.map(apply_plan, range(2)))
+    assert results == ["APPLIED", "STALE_PREVIEW"], results
+    print("CONCURRENT_PLANNING_CONFIRMATIONS_APPLIED=1 STALE=1", flush=True)
+
 
 def main(output, booking_start_patch, current=False, image=IMAGE, run_concurrency=False):
     run(

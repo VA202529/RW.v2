@@ -1,3 +1,6 @@
+import { isForbiddenPlanning, needsPlanningContext, parseAdvancedPlanning, type VerifiedChange } from "../_shared/ai/planning-advanced.ts";
+import { parsePlanningIntent } from "../_shared/ai/planning-intent.ts";
+import { planningToken, planningTokenHash } from "../_shared/planning-token.ts";
 import { authUserId } from "../_shared/auth.ts";
 import { CUSTOMER_INTENTS, customerSupport, fallbackCustomerIntent } from "../_shared/ai/tools/customer-support.ts";
 import { supportIntent } from "../_shared/ai/support-intent.ts";
@@ -50,6 +53,58 @@ Deno.serve(async (req) => {
 
     conversationId = await ensureConversation(userId, body.conversation_id);
     await logMessage(conversationId, userId, "user", "Adminvraag ontvangen", {});
+
+    if (!body.requested_tool) {
+      if (isForbiddenPlanning(message)) {
+        return json({ code: "TOOL_NOT_ALLOWED" }, 400, { "cache-control": "no-store" }, req);
+      }
+      let last: VerifiedChange | null = null;
+      if (body.conversation_id && needsPlanningContext(message)) {
+        const { data, error } = await serviceClient().rpc("rwcutzz_last_ai_planning", {
+          p_actor: userId, p_conversation: conversationId,
+        });
+        if (error) throw error;
+        last = data;
+      }
+      const intent = parseAdvancedPlanning(message, undefined, last) ?? parsePlanningIntent(message);
+      if (intent.kind === "clarify" || intent.kind === "inspect") {
+        return json({ answer: intent.answer, conversation_id: conversationId }, 200, { "cache-control": "no-store" }, req);
+      }
+      if (intent.kind === "write") {
+        toolName = "preview_tactical_planning";
+        const confirmation = planningToken();
+        const { data: preview, error } = await serviceClient().rpc("rwcutzz_preview_tactical_planning", {
+          p_actor: userId, p_proposal: { ...intent.proposal, conversation_id: conversationId }, p_token_hash: await planningTokenHash(confirmation),
+        });
+        if (error || !preview) throw error ?? Error("MISSING_PLANNING_PREVIEW");
+        await logToolCall({ conversationId, userId, toolName, status: preview.status === 200 ? "success" : "rejected",
+          latencyMs: Date.now() - started, errorCode: preview.code });
+        if (preview.status !== 200) return json({ code: preview.code }, preview.status, {}, req);
+        return json({
+          mode: "ADMIN_AI", conversation_id: conversationId, tool: toolName,
+          answer: "Bekijk de voorgestelde wijziging en de gevolgen. Bevestig om het rooster aan te passen.",
+          planning_preview: { ...preview, proposal: intent.proposal, confirmation_token: confirmation },
+        }, 200, { "cache-control": "no-store" }, req);
+      }
+      if (intent.kind === "read") {
+        toolName = "get_planning_range";
+        if (/vrije tijden|tijden.*vrij|tijdslot/.test(message.toLowerCase())) {
+          const result = await readAdminServiceSlots(message, intent.from, intent.to);
+          await logToolCall({ conversationId, userId, toolName: "get_service_slots", status: "success",
+            latencyMs: Date.now() - started });
+          return json({ answer: result, tool: "get_service_slots", conversation_id: conversationId },
+            200, { "cache-control": "no-store" }, req);
+        }
+        const { data: planning, error } = await serviceClient().rpc("rwcutzz_preview_availability_range", {
+          p_auth_user_id: userId, p_from: intent.from, p_to: intent.to,
+        });
+        if (error || planning?.status !== 200) throw error ?? Error("PLANNING_UNAVAILABLE");
+        await logToolCall({ conversationId, userId, toolName, status: "success", latencyMs: Date.now() - started });
+        const answer = (planning.days ?? []).map((day: {date: string; intervals: {opens_at:string;closes_at:string}[];appointments: unknown[]}) =>
+          `${day.date}: ${day.intervals.map((i) => `${i.opens_at.slice(0,5)}–${i.closes_at.slice(0,5)}`).join(", ") || "gesloten"}; ${day.appointments.length} afspraken of holds.`).join("\n");
+        return json({ answer, tool: toolName, conversation_id: conversationId }, 200, { "cache-control": "no-store" }, req);
+      }
+    }
 
     toolName = chooseAdminTool(message, body.requested_tool);
     if (!ADMIN_AI_ALLOWED_TOOLS.has(toolName) || !adminAiTools[toolName]) {
@@ -117,6 +172,29 @@ Deno.serve(async (req) => {
     return json({ code: "SERVER_ERROR" }, 500, {}, req);
   }
 });
+
+async function readAdminServiceSlots(message: string, from: string, to: string) {
+  if (from !== to) return "Noem één datum en de volledige dienstnaam om vrije starttijden te raadplegen.";
+  const db = serviceClient();
+  const { data: services, error } = await db.from("services").select("id,name")
+    .eq("is_active", true).order("name").limit(100);
+  if (error || !services) throw error ?? Error("SERVICES_UNAVAILABLE");
+  const matches = services.filter((service) => message.toLowerCase().includes(service.name.toLowerCase()))
+    .sort((a,b) => b.name.length-a.name.length);
+  const selected = matches[0];
+  if (!selected || matches.slice(1).some((other) => other.name.length === selected.name.length ||
+      !selected.name.toLowerCase().includes(other.name.toLowerCase()))) {
+    return "Noem de volledige dienstnaam. Vrije starttijden hangen af van de dienstduur en buffer.";
+  }
+  const { data, error: slotsError } = await db.rpc("rwcutzz_available_slots", {
+    p_service_id: selected.id, p_from: from, p_to: to, p_public: false, p_exclude_booking_id: null,
+  });
+  if (slotsError || data?.status !== 200 || !Array.isArray(data.slots)) throw slotsError ?? Error("SLOTS_UNAVAILABLE");
+  const options = data.slots.slice(0, 12).map((slot: {starts_at: string}) => formatTime(slot.starts_at));
+  return options.length
+    ? `Vrije starttijden voor ${selected.name} op ${from}: ${options.join(", ")}${data.slots.length > options.length ? " (meer in Planning)" : ""}.`
+    : `Geen vrije starttijden voor ${selected.name} op ${from}.`;
+}
 
 async function respondPublic(req: Request, body: Record<string, unknown>) {
   const keys = new Set(["mode", "message", "date", "service_id"]);
