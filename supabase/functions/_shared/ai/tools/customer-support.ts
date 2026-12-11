@@ -19,10 +19,10 @@ const money = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR
 
 export function fallbackCustomerIntent(message: string): CustomerIntent {
   if (/bewijs|document|factuur/.test(message)) return "documents";
-  if (/annuleer|verzet|wijzig|beheer/.test(message)) return "manage";
-  if (/betal|aanbetal|terugbetal/.test(message)) return "payments";
+  if (/annul|verzet|wijzig|beheer|beher/.test(message)) return "manage";
+  if (/betaal|betal/.test(message)) return "payments";
   if (/adres|locatie|route/.test(message)) return "location";
-  if (/afspraak|afspraken|wanneer|historie/.test(message)) return "appointments";
+  if (/afspraak|wanneer|historie|hoe laat|moet ik komen/.test(message)) return "appointments";
   return "contact";
 }
 
@@ -32,7 +32,7 @@ export async function customerSupport(db: ReturnType<typeof serviceClient>, acto
   }
   if (intent === "contact") return reply("Stel je vraag rechtstreeks aan RW CUTZZ.", "Contact", "/contact");
   if (intent === "location") return reply("Je vindt het actuele adres en de route op de contactpagina.", "Adres en route", "/contact");
-  if (intent === "documents") return reply("Je kunt het betaalbewijs bij een geverifieerde betaling downloaden vanuit je account.");
+  if (intent === "documents") return reply("Je kunt het betaalbewijs bij een geverifieerde betaling downloaden vanuit je account. Heb je een factuur nodig? Neem dan contact op met RW CUTZZ.");
 
   const { data, error } = await db.rpc("wp2_get_account", { p_auth_user_id: actor });
   if (error || (data?.status !== 200 && data?.status !== 404)) throw Error("ACCOUNT_UNAVAILABLE");
