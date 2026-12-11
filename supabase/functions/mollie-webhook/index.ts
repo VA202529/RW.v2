@@ -5,11 +5,19 @@ import { processMolliePaymentById } from "../_shared/mollie-finalize.ts";
 const PAYMENT_ID_PATTERN = /^tr_[A-Za-z0-9]{5,64}$/;
 
 Deno.serve(async (req) => {
-  try {
-    const paymentId = await readPaymentId(req);
-    if (!PAYMENT_ID_PATTERN.test(paymentId)) return noStoreJson({ received: true, ignored: true });
-    console.log("[mollie-webhook] processing payment:", paymentId);
+  if (req.method !== "POST") {
+    return noStoreJson({ received: false, processed: false }, 405);
+  }
 
+  let paymentId: string;
+  try {
+    paymentId = await readPaymentId(req);
+  } catch {
+    return noStoreJson({ received: true, ignored: true });
+  }
+  if (!PAYMENT_ID_PATTERN.test(paymentId)) return noStoreJson({ received: true, ignored: true });
+
+  try {
     const result = await processMolliePaymentById(serviceClient(), paymentId);
 
     return noStoreJson({ received: true, action: result.action });
